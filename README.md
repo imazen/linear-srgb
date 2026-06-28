@@ -1,10 +1,12 @@
-# linear-srgb [![CI](https://img.shields.io/github/actions/workflow/status/imazen/linear-srgb/ci.yml?branch=main&style=flat-square)](https://github.com/imazen/linear-srgb/actions/workflows/ci.yml) [![crates.io](https://img.shields.io/crates/v/linear-srgb?style=flat-square)](https://crates.io/crates/linear-srgb) [![lib.rs](https://img.shields.io/crates/v/linear-srgb?style=flat-square&label=lib.rs&color=blue)](https://lib.rs/crates/linear-srgb) [![docs.rs](https://img.shields.io/docsrs/linear-srgb?style=flat-square)](https://docs.rs/linear-srgb) [![codecov](https://img.shields.io/codecov/c/github/imazen/linear-srgb?style=flat-square)](https://codecov.io/gh/imazen/linear-srgb) [![MSRV](https://img.shields.io/badge/MSRV-1.89-blue?style=flat-square)](https://doc.rust-lang.org/cargo/reference/manifest.html#the-rust-version-field) [![license](https://img.shields.io/crates/l/linear-srgb?style=flat-square)](https://github.com/imazen/linear-srgb#license)
+# linear-srgb [![CI](https://img.shields.io/github/actions/workflow/status/imazen/linear-srgb/ci.yml?style=flat-square&label=CI)](https://github.com/imazen/linear-srgb/actions/workflows/ci.yml) [![crates.io](https://img.shields.io/crates/v/linear-srgb?style=flat-square)](https://crates.io/crates/linear-srgb) [![lib.rs](https://img.shields.io/crates/v/linear-srgb?style=flat-square&label=lib.rs&color=blue)](https://lib.rs/crates/linear-srgb) [![docs.rs](https://img.shields.io/docsrs/linear-srgb?style=flat-square)](https://docs.rs/linear-srgb) [![MSRV](https://img.shields.io/badge/MSRV-1.89-blue?style=flat-square)](https://doc.rust-lang.org/cargo/reference/manifest.html#the-rust-version-field) [![license](https://img.shields.io/crates/l/linear-srgb?style=flat-square)](#license) [![codecov](https://img.shields.io/codecov/c/github/imazen/linear-srgb?style=flat-square)](https://codecov.io/gh/imazen/linear-srgb)
 
 Fast, SIMD-accelerated sRGB↔linear conversion for image processing pipelines.
+Pure Rust, `#![forbid(unsafe_code)]`, `no_std`-compatible.
 
 Handles `f32`, `f64`, `u8`, and `u16` data. Supports in-place RGBA with alpha
 preservation, fused premultiply/unpremultiply, custom gamma, and extended range.
-`no_std` compatible.
+
+## Quick start
 
 ```toml
 [dependencies]
@@ -14,12 +16,6 @@ linear-srgb = "0.6"
 linear-srgb = { version = "0.6", features = ["transfer"] }
 ```
 
-## Quick Start
-
-Use the slice functions. They're SIMD-accelerated (AVX-512, AVX2, SSE4.1, NEON,
-WASM SIMD128) with automatic runtime CPU dispatch — typically 4–16x faster than
-scalar loops.
-
 ```rust
 use linear_srgb::default::*;
 
@@ -28,6 +24,9 @@ let mut values = vec![0.5f32; 10000];
 srgb_to_linear_slice(&mut values);
 linear_to_srgb_slice(&mut values);
 ```
+
+Slice functions are SIMD-accelerated (AVX-512, AVX2, SSE4.1, NEON, WASM SIMD128)
+with automatic runtime CPU dispatch — typically 4–16× faster than scalar loops.
 
 For RGBA data, use the `_rgba_` variants — they convert only the RGB channels
 and leave alpha untouched. This matters: alpha is linear by definition, so
@@ -289,7 +288,8 @@ adjust the IEC 61966-2-1 offset from 0.055 to 0.055011 and the threshold from
 continuous (~2.3e-9 gap eliminated).
 
 At u8 precision the two constant sets produce identical values. At u16, the max
-difference is ~1 LSB near the threshold. See [docs/iec.md](docs/iec.md) for a
+difference is ~1 LSB near the threshold. See
+[docs/iec.md](https://github.com/imazen/linear-srgb/blob/main/docs/iec.md) for a
 detailed comparison.
 
 For interop with software that uses the original IEC textbook constants, enable
@@ -367,27 +367,33 @@ fn my_pipeline(token: X64V3Token, data: &mut [f32]) {
 }
 ```
 
-## Image tech I maintain
+<!-- crates.io:skip-start -->
+## Benchmarks
 
-| | |
-|:--|:--|
-| State of the art codecs* | [zenjpeg] · [zenpng] · [zenwebp] · [zengif] · [zenavif] ([rav1d-safe] · [zenrav1e] · [zenavif-parse] · [zenavif-serialize]) · [zenjxl] ([jxl-encoder] · [zenjxl-decoder]) · [zentiff] · [zenbitmaps] · [heic] · [zenraw] · [zenpdf] · [ultrahdr] · [mozjpeg-rs] · [webpx] |
-| Compression | [zenflate] · [zenzop] |
-| Processing | [zenresize] · [zenfilters] · [zenquant] · [zenblend] |
-| Metrics | [zensim] · [fast-ssim2] · [butteraugli] · [resamplescope-rs] · [codec-eval] · [codec-corpus] |
-| Pixel types & color | [zenpixels] · [zenpixels-convert] · **linear-srgb** · [garb] |
-| Pipeline | [zenpipe] · [zencodec] · [zencodecs] · [zenlayout] · [zennode] |
-| ImageResizer | [ImageResizer] (C#) — 24M+ NuGet downloads across all packages |
-| [Imageflow][] | Image optimization engine (Rust) — [.NET][imageflow-dotnet] · [node][imageflow-node] · [go][imageflow-go] — 9M+ NuGet downloads across all packages |
-| [Imageflow Server][] | [The fast, safe image server](https://www.imazen.io/) (Rust+C#) — 552K+ NuGet downloads, deployed by Fortune 500s and major brands |
+The benches are interleaved [zenbench](https://github.com/imazen/zenbench) A/B
+comparisons of linear-srgb's own strategies — scalar `powf` vs rational
+polynomial vs LUT vs SIMD slice, plus an in-file imageflow-style reference
+baseline. No third-party crate is timed. Inputs are built into RAM before the
+timed region (no file I/O), output is consumed so it isn't optimized away, and
+builds use runtime SIMD dispatch — **no `-C target-cpu=native`**, which is what
+ships.
 
-<sub>* as of 2026</sub>
+```bash
+git clone https://github.com/imazen/linear-srgb && cd linear-srgb
+cargo bench --bench benchmarks                    # throughput by type / strategy
+cargo bench --features transfer --bench tf_bench  # BT.709 / PQ / HLG dispatch
+cargo bench --bench rgba_approach                 # RGBA alpha-handling strategies
+```
 
-### General Rust awesomeness
+Full methodology, host details, and pinned-commit reproduction:
+**[benchmarks/README.md](https://github.com/imazen/linear-srgb/blob/main/benchmarks/README.md)**.
+Committed result files (the numbers live here — not reproduced inline):
 
-[archmage] · [magetypes] · [enough] · [whereat] · [zenbench] · [cargo-copter]
-
-[And other projects](https://www.imazen.io/open-source) · [GitHub @imazen](https://github.com/imazen) · [GitHub @lilith](https://github.com/lilith) · [lib.rs/~lilith](https://lib.rs/~lilith) · [NuGet](https://www.nuget.org/profiles/imazen) (over 30 million downloads / 87 packages)
+| File | What it covers |
+|------|----------------|
+| [`arm_neoverse_n1_baseline_2026-05-31.md`](https://github.com/imazen/linear-srgb/blob/main/benchmarks/arm_neoverse_n1_baseline_2026-05-31.md) | ARM Neoverse-N1 throughput baseline, slice-tail curve fix, x86 cross-check |
+| [`tf_dispatch_2026-04-23.md`](https://github.com/imazen/linear-srgb/blob/main/benchmarks/tf_dispatch_2026-04-23.md) | BT.709 / PQ / HLG `incant!` SIMD dispatch A/B (issue #10) |
+<!-- crates.io:skip-end -->
 
 ## License
 
@@ -397,35 +403,57 @@ MIT OR Apache-2.0
 
 Developed with Claude (Anthropic). All code has been reviewed and benchmarked, but verify critical paths for your use case.
 
+## Image tech I maintain
+
+| | |
+|:--|:--|
+| **Codecs** ¹ | [zenjpeg] · [zenpng] · [zenwebp] · [zengif] · [zenavif] · [zenjxl] · [zenbitmaps] · [heic] · [zentiff] · [zenpdf] · [zensvg] · [zenjp2] · [zenraw] · [ultrahdr] |
+| Codec internals | [zenjxl-decoder] · [jxl-encoder] · [zenrav1e] · [rav1d-safe] · [zenavif-parse] · [zenavif-serialize] |
+| Compression | [zenflate] · [zenzop] · [zenzstd] |
+| Processing | [zenresize] · [zenquant] · [zenblend] · [zenfilters] · [zensally] · [zentone] |
+| Pixels & color | [zenpixels] · [zenpixels-convert] · **linear-srgb** · [garb] |
+| Pipeline & framework | [zenpipe] · [zencodec] · [zencodecs] · [zenlayout] · [zennode] · [zenwasm] · [zentract] |
+| Metrics | [zensim] · [fast-ssim2] · [butteraugli] · [zenmetrics] · [resamplescope-rs] |
+| Pickers & ML | [zenanalyze] · [zenpredict] · [zenpicker] |
+| Products | [Imageflow] image engine ([.NET][imageflow-dotnet] · [Node][imageflow-node] · [Go][imageflow-go]) · [Imageflow Server] · [ImageResizer] (C#) |
+
+<sub>¹ pure-Rust, `#![forbid(unsafe_code)]` codecs, as of 2026</sub>
+
+### General Rust awesomeness
+
+[zenbench] · [archmage] · [magetypes] · [enough] · [whereat] · [cargo-copter]
+
+[Open source](https://www.imazen.io/open-source) · [@imazen](https://github.com/imazen) · [@lilith](https://github.com/lilith) · [lib.rs/~lilith](https://lib.rs/~lilith)
+
 [zenjpeg]: https://github.com/imazen/zenjpeg
 [zenpng]: https://github.com/imazen/zenpng
 [zenwebp]: https://github.com/imazen/zenwebp
 [zengif]: https://github.com/imazen/zengif
 [zenavif]: https://github.com/imazen/zenavif
 [zenjxl]: https://github.com/imazen/zenjxl
-[zentiff]: https://github.com/imazen/zentiff
 [zenbitmaps]: https://github.com/imazen/zenbitmaps
-[heic]: https://github.com/imazen/heic-decoder-rs
-[zenraw]: https://github.com/imazen/zenraw
+[heic]: https://github.com/imazen/heic
+[zentiff]: https://github.com/imazen/zentiff
 [zenpdf]: https://github.com/imazen/zenpdf
+[zensvg]: https://github.com/imazen/zenextras
+[zenjp2]: https://github.com/imazen/zenextras
+[zenraw]: https://github.com/imazen/zenraw
 [ultrahdr]: https://github.com/imazen/ultrahdr
-[jxl-encoder]: https://github.com/imazen/jxl-encoder
 [zenjxl-decoder]: https://github.com/imazen/zenjxl-decoder
-[rav1d-safe]: https://github.com/imazen/rav1d-safe
+[jxl-encoder]: https://github.com/imazen/jxl-encoder
 [zenrav1e]: https://github.com/imazen/zenrav1e
-[mozjpeg-rs]: https://github.com/imazen/mozjpeg-rs
+[rav1d-safe]: https://github.com/imazen/rav1d-safe
 [zenavif-parse]: https://github.com/imazen/zenavif-parse
 [zenavif-serialize]: https://github.com/imazen/zenavif-serialize
-[webpx]: https://github.com/imazen/webpx
 [zenflate]: https://github.com/imazen/zenflate
 [zenzop]: https://github.com/imazen/zenzop
+[zenzstd]: https://github.com/imazen/zenzstd
 [zenresize]: https://github.com/imazen/zenresize
-[zenfilters]: https://github.com/imazen/zenfilters
 [zenquant]: https://github.com/imazen/zenquant
 [zenblend]: https://github.com/imazen/zenblend
-[zensim]: https://github.com/imazen/zensim
-[fast-ssim2]: https://github.com/imazen/fast-ssim2
-[butteraugli]: https://github.com/imazen/butteraugli
+[zenfilters]: https://github.com/imazen/zenfilters
+[zensally]: https://github.com/imazen/zensally
+[zentone]: https://github.com/imazen/zentone
 [zenpixels]: https://github.com/imazen/zenpixels
 [zenpixels-convert]: https://github.com/imazen/zenpixels
 [garb]: https://github.com/imazen/garb
@@ -434,18 +462,25 @@ Developed with Claude (Anthropic). All code has been reviewed and benchmarked, b
 [zencodecs]: https://github.com/imazen/zencodecs
 [zenlayout]: https://github.com/imazen/zenlayout
 [zennode]: https://github.com/imazen/zennode
-[Imageflow]: https://github.com/imazen/imageflow
-[Imageflow Server]: https://github.com/imazen/imageflow-server
-[imageflow-dotnet]: https://github.com/imazen/imageflow-dotnet
-[imageflow-node]: https://github.com/imazen/imageflow-node
-[imageflow-go]: https://github.com/imazen/imageflow-go
-[ImageResizer]: https://github.com/imazen/resizer
+[zenwasm]: https://github.com/imazen/zenwasm
+[zentract]: https://github.com/imazen/zentract
+[zensim]: https://github.com/imazen/zensim
+[fast-ssim2]: https://github.com/imazen/fast-ssim2
+[butteraugli]: https://github.com/imazen/butteraugli
+[zenmetrics]: https://github.com/imazen/zenmetrics
+[resamplescope-rs]: https://github.com/imazen/resamplescope-rs
+[zenanalyze]: https://github.com/imazen/zenanalyze
+[zenpredict]: https://github.com/imazen/zenanalyze
+[zenpicker]: https://github.com/imazen/zenanalyze
+[zenbench]: https://github.com/imazen/zenbench
 [archmage]: https://github.com/imazen/archmage
 [magetypes]: https://github.com/imazen/archmage
 [enough]: https://github.com/imazen/enough
 [whereat]: https://github.com/lilith/whereat
-[zenbench]: https://github.com/imazen/zenbench
 [cargo-copter]: https://github.com/imazen/cargo-copter
-[resamplescope-rs]: https://github.com/imazen/resamplescope-rs
-[codec-eval]: https://github.com/imazen/codec-eval
-[codec-corpus]: https://github.com/imazen/codec-corpus
+[Imageflow]: https://github.com/imazen/imageflow
+[Imageflow Server]: https://github.com/imazen/imageflow-dotnet-server
+[ImageResizer]: https://github.com/imazen/resizer
+[imageflow-dotnet]: https://github.com/imazen/imageflow-dotnet
+[imageflow-node]: https://github.com/imazen/imageflow-node
+[imageflow-go]: https://github.com/imazen/imageflow-go
