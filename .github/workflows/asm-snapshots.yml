@@ -22,7 +22,8 @@ name: ASM snapshots
 
 on:
   push:
-    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
   pull_request:
     branches: [main, api/target-features]
 
