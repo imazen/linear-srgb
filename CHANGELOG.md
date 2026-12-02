@@ -137,13 +137,13 @@ the changelog.
   `api-snapshots/` (default + all-features) plus a `cargo semver-checks`
   job in `.github/workflows/api-surface.yml`. Locks the `pub` surface
   so internal refactors cannot introduce unintentional additions or
-  removals without an explicit snapshot update (a48e84b).
+  removals without an explicit snapshot update (4c743ab).
 
 - **Per-target ASM snapshot CI gate** in `.github/workflows/asm-snapshots.yml`
   + `scripts/dump-asm.sh` + `examples/asm-stub.rs`. Cross-compiles to
   `aarch64-unknown-linux-gnu` (NEON) and `wasm32-unknown-unknown`
   (SIMD128), dumps codegen for each public dispatcher via `cargo asm`,
-  and `git diff --exit-code`s against committed baselines (0595cd9, bb64deb).
+  and `git diff --exit-code`s against committed baselines (6ad5d99, 26e6b09).
 
 - **Cross-tier f32 RGBA consistency tests** (`tests/rgba_premultiply_consistency.rs`).
   Drives each tier permutation via `archmage::testing::for_each_token_permutation`
@@ -151,31 +151,31 @@ the changelog.
   architecture-appropriate tolerance (FMA vs separate mul+add accounts
   for ~1 ULP at unit magnitude; bounds calibrated per family). Closes
   the gap where u8 RGBA cross-tier tests existed but f32 RGBA didn't,
-  letting sub-LSB f32 drift escape detection (b131556).
+  letting sub-LSB f32 drift escape detection (54f4a5c).
 
 - **Tango paired-benchmark regression gate** in `tango/`. Compares the
   local WIP against the published `=0.6.11` crate via `tango-bench`,
   interleaving both versions in the same process for paired statistics.
   Six TF slice dispatchers × four input distributions × three sizes
-  (67329f3, b573290).
+  (d6ee566, c9f3f83).
 
 - **Alpha-preserving RGBA variants for BT.709 / PQ / HLG slices:**
   `bt709_to_linear_rgba_slice`, `linear_to_bt709_rgba_slice`,
   `pq_to_linear_rgba_slice`, `linear_to_pq_rgba_slice`,
   `hlg_to_linear_rgba_slice`, `linear_to_hlg_rgba_slice`. Applies the TF
-  to every RGB lane while leaving alpha bit-identical (e4685e8).
+  to every RGB lane while leaving alpha bit-identical (9924683).
 
 - **`tokens::x8` u16 polynomial rites** are now `pub`:
   `srgb_u16_to_linear_v3`, `srgb_u16_to_linear_scalar`,
   `linear_to_srgb_u16_v3`, `linear_to_srgb_u16_scalar`. Lets downstream
   pipelines invoke u16↔linear inside their own `#[arcane]` blocks
-  without going through the slice dispatcher (7ab2e61, closes #20).
+  without going through the slice dispatcher (4172913, closes #20).
   Closes #18 (HLG regression on small slices).
 
 - **Fitter script `scripts/fit_srgb_fast.py`** committed with the inputs
   used to produce the current rational-polynomial coefficients (degrees,
   domain, weights, restarts). Reproducible from a clean checkout:
-  `python scripts/fit_srgb_fast.py` (04f0e1f).
+  `python scripts/fit_srgb_fast.py` (dcee15d).
 
 ### Changed
 
@@ -185,26 +185,26 @@ the changelog.
   - Pattern 3 — `define(f32x16)`: 18 manual
     `type f32x16 = g_f32x16<Token>;` boilerplate sites collapsed into the
     new `define(...)` flag inside the existing `#[magetypes(...)]`
-    attributes (0f8f944).
+    attributes (41ff430).
   - Pattern 1 — `rite, define`: 8 hand-written `#[rite]` helpers
     (`srgb_to_linear_mt`/`_x16`, `linear_to_srgb_mt`/`_x16`,
     `gamma_to_linear_mt`/`_x16_2x8`, `linear_to_gamma_mt`/`_x16_2x8`)
     collapsed into 4 unified `#[magetypes(rite, define(f32x16), ...)]`
     functions. The `pow_midp` polyfill on `f32x16<X64V4Token>` eliminates
-    the `token.v3()` 2×x8 split helpers (82433fd, eb25e7b cross-arch fix).
+    the `token.v3()` 2×x8 split helpers (b08c1da, eb25e7b cross-arch fix).
   - Pattern 2 — family-level magetypes: 8 dispatcher families collapsed
     from 5 hand-written tier dispatchers each (V3, V4, NEON, WASM, scalar)
     into single `#[magetypes(...)]` bodies. NEON / WASM outer loop changes
     from 4-wide → 16-wide via `f32x16` polyfill = 4× f32x4; same per-pixel
     SIMD ops, expected unrolling difference verified by ASM snapshots
-    (1b2f936).
+    (4921d01).
 
 - **`linear_to_srgb_u8_slice` / `_rgba` / `linear_to_srgb_u16_slice` / `_rgba`
   now SIMD-dispatched.** Previously scalar loops that serialized on
   `cvtss2si` → LUT load or on the per-pixel polynomial. Now dispatch
   through `incant!` over `[v4, v3, neon, wasm128, scalar]`, evaluating
   the polynomial / LUT index 4/8/16-wide per chunk. On Ryzen 7950X,
-  N=10000 elements (9a2dcc3):
+  N=10000 elements (1dd6585):
   - `linear_to_srgb_u8_slice`: 10.5µs → 2.9µs (**3.6×**)
   - `linear_to_srgb_u16_slice`: 117µs → 2.3µs (**~51×**)
   - `linear_to_srgb_u8_rgba_slice`: 8.3µs → 3.6µs (**2.3×**)
@@ -218,7 +218,7 @@ the changelog.
 - **Base 4/4 scalar rational polynomial coefficients refit** via polyfit
   (Sanathanan-Koerner + Levenberg-Marquardt with Nielsen damping, 8 restarts,
   f32 ULP local search). Exhaustive sweep over all 1.07B f32 values in
-  `[0, 1]` (ebbfc9c):
+  `[0, 1]` (68924c1):
   - `srgb_to_linear` fast: 11 → **8** ULP max (−27%)
   - `linear_to_srgb` fast: 14 → **10** ULP max (−29%)
   - `fast vs precise linear_to_srgb`: 16 → **12** ULP max (−25%)
@@ -226,13 +226,13 @@ the changelog.
 
 - **`archmage` 0.9.19 → 0.9.22 / `magetypes` 0.9.21 → 0.9.22** to access
   the new `magetypes(rite, define(...))` flags used by the issue #23
-  refactor (b052f87).
+  refactor (b359ba3).
 
 - **Refactor commits collapsing per-tier slice wrappers via `#[magetypes]`**
   (no behavior change, structural cleanup) — gamma slice tier wrappers
-  (b399c18), tokens/x4.rs core helpers (736b5de), sRGB extended-range
-  slice tier wrappers (ca95391), BT.709/PQ/HLG slice tier wrappers
-  (ce9b0ce).
+  (e2c7cde), tokens/x4.rs core helpers (0fcfefe), sRGB extended-range
+  slice tier wrappers (3e2dfe4), BT.709/PQ/HLG slice tier wrappers
+  (029ec14).
 
 ### Fixed
 
@@ -243,10 +243,10 @@ the changelog.
   callers never reached the AVX-512 / AVX2+FMA / NEON / WASM SIMD128
   rites in `tokens::{x4,x8,x16}` that already existed. They now dispatch
   through `incant!` over `[v4, v3, neon, wasm128, scalar]` like
-  `srgb_to_linear_slice`. Closes #10 (54e03b4).
+  `srgb_to_linear_slice`. Closes #10 (61c08d5).
 
 - **Alpha threshold for unpremultiply** moved from a stricter cutoff to
-  the spec'd 1/1024 (74a42a8 — actually shipped in 0.6.11 but not noted
+  the spec'd 1/1024 (b3214e9 — actually shipped in 0.6.11 but not noted
   there).
 
 ### Tradeoffs (honest)
