@@ -91,10 +91,6 @@ pub(crate) fn gamma_to_linear(v: f32, gamma: f32) -> f32 {
     crate::tf::math::gamma(v, gamma)
 }
 
-pub(crate) fn linear_to_gamma(v: f32, gamma: f32) -> f32 {
-    crate::tf::math::gamma(v, 1.0 / gamma)
-}
-
 // The explicit scalar tiers must retain their proof when evaluating HDR arrays.
 #[cfg(feature = "transfer")]
 macro_rules! scalar_hdr {

@@ -1,43 +1,5 @@
 //! Private numerical kernels shared by target-feature entry points and runtime dispatch.
 pub(crate) mod float;
-#[cfg(all(target_arch = "x86_64", target_feature = "sse2", feature = "avx512"))]
-pub(crate) mod x16;
-pub(crate) mod x4;
-#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
-pub(crate) mod x8;
-
-/// A slice tail padded to one vector block, or `None` for an empty tail.
-///
-/// Tails run through the same kernel as the body, so a value converts to the same bits
-/// wherever it sits in a slice and however a row is split.
-#[allow(dead_code)]
-#[inline(always)]
-pub(crate) fn tail_block<const N: usize>(tail: &[f32]) -> Option<[f32; N]> {
-    if tail.is_empty() {
-        return None;
-    }
-    let mut block = [0.0; N];
-    block[..tail.len()].copy_from_slice(tail);
-    Some(block)
-}
-
-/// Apply one array kernel to full blocks and one padded tail (scalar helper).
-#[inline(always)]
-pub(crate) fn map_slice<const N: usize>(
-    values: &mut [f32],
-    mut convert: impl FnMut([f32; N]) -> [f32; N],
-) {
-    let (chunks, remainder) = values.as_chunks_mut::<N>();
-    for chunk in chunks {
-        *chunk = convert(*chunk);
-    }
-    if !remainder.is_empty() {
-        let mut block = [0.0; N];
-        block[..remainder.len()].copy_from_slice(remainder);
-        let converted = convert(block);
-        remainder.copy_from_slice(&converted[..remainder.len()]);
-    }
-}
 
 #[cold]
 #[inline(never)]
@@ -59,9 +21,9 @@ pub(crate) fn finish_tail_cold<C: Copy, const N: usize>(
 /// enclosing `#[target_feature]` / `#[arcane]` / `#[attune]` function (Rust
 /// closures do not inherit caller `#[target_feature]`, e.g. `evex512` on V4).
 ///
-/// When given `($values, $width, $ctx, |$chunk| $body, $tail_fn)`, the `< N`
-/// remainder block is outlined into `finish_tail_cold` so the hot function
-/// contains only a single copy of the SIMD loop body and no stack tail buffer.
+/// The `< N` remainder block is outlined into `finish_tail_cold` so the hot
+/// function contains only a single copy of the SIMD loop body and no stack
+/// tail buffer.
 macro_rules! map_slice_inline {
     ($values:expr, $width:literal, $ctx:expr, |$chunk:ident| $body:expr, $tail_fn:expr) => {{
         let (chunks, remainder) = ($values).as_chunks_mut::<$width>();
@@ -73,23 +35,10 @@ macro_rules! map_slice_inline {
             $crate::kernels::finish_tail_cold(remainder, $ctx, $tail_fn);
         }
     }};
-    ($values:expr, $width:literal, |$chunk:ident| $body:expr) => {{
-        let (chunks, remainder) = ($values).as_chunks_mut::<$width>();
-        for slot in chunks {
-            let $chunk: [f32; $width] = *slot;
-            *slot = $body;
-        }
-        if !remainder.is_empty() {
-            let mut block = [0.0; $width];
-            block[..remainder.len()].copy_from_slice(remainder);
-            let $chunk: [f32; $width] = block;
-            let converted = $body;
-            remainder.copy_from_slice(&converted[..remainder.len()]);
-        }
-    }};
 }
 pub(crate) use map_slice_inline;
 
+#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 #[cold]
 #[inline(never)]
 pub(crate) fn finish_rgba_tail_cold<C: Copy>(
@@ -106,6 +55,7 @@ pub(crate) fn finish_rgba_tail_cold<C: Copy>(
 }
 
 /// Closure-free 16-lane RGBA slice loop macro (preserves caller `#[target_feature]`).
+#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 macro_rules! map_rgba_slice_inline {
     ($values:expr, $ctx:expr, |$chunk:ident| $body:block, $tail_fn:expr) => {{
         let (chunks, remainder) = ($values).as_chunks_mut::<16>();
@@ -117,23 +67,8 @@ macro_rules! map_rgba_slice_inline {
             $crate::kernels::finish_rgba_tail_cold(remainder, $ctx, $tail_fn);
         }
     }};
-    ($values:expr, |$chunk:ident| $body:block) => {{
-        let (chunks, remainder) = ($values).as_chunks_mut::<16>();
-        for $chunk in chunks {
-            $body
-        }
-        let remainder = remainder.as_chunks_mut::<4>().0.as_flattened_mut();
-        if !remainder.is_empty() {
-            let mut block = [0.0; 16];
-            block[..remainder.len()].copy_from_slice(remainder);
-            {
-                let $chunk = &mut block;
-                $body
-            }
-            remainder.copy_from_slice(&block[..remainder.len()]);
-        }
-    }};
 }
+#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 pub(crate) use map_rgba_slice_inline;
 
 #[cold]
@@ -167,6 +102,7 @@ macro_rules! map_slice_try_inline {
 }
 pub(crate) use map_slice_try_inline;
 
+#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 #[cold]
 #[inline(never)]
 pub(crate) fn slow_rgba_chunk_cold<C: Copy>(
@@ -179,6 +115,7 @@ pub(crate) fn slow_rgba_chunk_cold<C: Copy>(
 
 /// Closure-free RGBA slice fast-path macro with cold `fn` pointer fallback.
 /// Patches only the failing 16-float chunk and continues the fast SIMD loop.
+#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 macro_rules! map_rgba_slice_try_inline {
     ($values:expr, $ctx:expr, |$chunk:ident| $fast:expr, $slow_fn:expr) => {{
         let (chunks, remainder) = ($values).as_chunks_mut::<16>();
@@ -197,36 +134,5 @@ macro_rules! map_rgba_slice_try_inline {
         }
     }};
 }
+#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 pub(crate) use map_rgba_slice_try_inline;
-
-/// Keep scalar HDR arrays on the same arithmetic policy as their SIMD peers.
-#[cfg(feature = "transfer")]
-#[allow(dead_code)]
-#[inline(always)]
-pub(crate) fn scalar_array<const N: usize>(
-    values: [f32; N],
-    vector: impl FnOnce([f32; N]) -> [f32; N],
-    fused: impl FnMut(f32) -> f32,
-) -> [f32; N] {
-    if crate::tf::polynomial::USE_FUSED_MATH {
-        values.map(fused)
-    } else {
-        vector(values)
-    }
-}
-
-/// Preserve per-sample fused scalar loops and relaxed-WASM padded vector tails.
-#[inline(always)]
-pub(crate) fn scalar_slice<const N: usize>(
-    values: &mut [f32],
-    vector: impl FnMut([f32; N]) -> [f32; N],
-    mut fused: impl FnMut(f32) -> f32,
-) {
-    if crate::tf::polynomial::USE_FUSED_MATH {
-        for value in values {
-            *value = fused(*value);
-        }
-    } else {
-        map_slice::<N>(values, vector);
-    }
-}

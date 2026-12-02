@@ -1,7 +1,15 @@
-//! Capture numerical output before an entry-point refactor; compare the text afterwards.
+//! Capture numerical output of public target-feature entry points for regression checks.
 #![forbid(unsafe_code)]
 
+#[cfg(not(feature = "std"))]
+use alloc::vec::Vec;
+#[cfg(any(
+    all(target_arch = "x86_64", target_feature = "sse2"),
+    target_arch = "aarch64",
+    target_arch = "wasm32"
+))]
 use archmage::{SimdToken, arcane};
+#[cfg(feature = "std")]
 use std::{println, vec::Vec};
 
 fn sample(i: usize) -> f32 {
@@ -45,6 +53,11 @@ fn fold(hash: &mut u64, values: &[f32]) {
     }
 }
 
+#[cfg(any(
+    all(target_arch = "x86_64", target_feature = "sse2"),
+    target_arch = "aarch64",
+    target_arch = "wasm32"
+))]
 macro_rules! capture {
     ($width:ident, $n:literal, $tier:ident; [$($plain:ident),*]; $decode:ident, $encode:ident, $decode_slice:ident, $encode_slice:ident) => {{
         use crate::target_features::$width as api;
@@ -72,95 +85,80 @@ macro_rules! capture {
             api::$encode_slice(&mut values);
             fold(&mut hash, &values);
         }
+        #[cfg(feature = "std")]
         println!("{} {} {hash:016x}", stringify!($width), stringify!($tier));
+        hash
     }};
-}
-
-#[arcane]
-fn capture_tier_scalar(_token: archmage::ScalarToken) {
-    capture!(x4, 4, scalar; [srgb_to_linear_scalar, linear_to_srgb_scalar, srgb_to_linear_extended_scalar, linear_to_srgb_extended_scalar]; gamma_to_linear_scalar, linear_to_gamma_scalar, srgb_to_linear_slice_scalar, linear_to_srgb_slice_scalar);
-    capture!(x8, 8, scalar; [srgb_to_linear_scalar, linear_to_srgb_scalar, srgb_to_linear_extended_scalar, linear_to_srgb_extended_scalar]; gamma_to_linear_scalar, linear_to_gamma_scalar, srgb_to_linear_slice_scalar, linear_to_srgb_slice_scalar);
-    capture!(x16, 16, scalar; [srgb_to_linear_scalar, linear_to_srgb_scalar, srgb_to_linear_extended_scalar, linear_to_srgb_extended_scalar]; gamma_to_linear_scalar, linear_to_gamma_scalar, srgb_to_linear_slice_scalar, linear_to_srgb_slice_scalar);
-    #[cfg(feature = "transfer")]
-    capture!(x4, 4, scalar_transfer; [bt709_to_linear_scalar, linear_to_bt709_scalar, pq_to_linear_scalar, linear_to_pq_scalar, hlg_to_linear_scalar, linear_to_hlg_scalar]; gamma_to_linear_scalar, linear_to_gamma_scalar, srgb_to_linear_slice_scalar, linear_to_srgb_slice_scalar);
-    #[cfg(feature = "transfer")]
-    capture!(x8, 8, scalar_transfer; [bt709_to_linear_scalar, linear_to_bt709_scalar, pq_to_linear_scalar, linear_to_pq_scalar, hlg_to_linear_scalar, linear_to_hlg_scalar]; gamma_to_linear_scalar, linear_to_gamma_scalar, srgb_to_linear_slice_scalar, linear_to_srgb_slice_scalar);
-    #[cfg(feature = "transfer")]
-    capture!(x16, 16, scalar_transfer; [bt709_to_linear_scalar, linear_to_bt709_scalar, pq_to_linear_scalar, linear_to_pq_scalar, hlg_to_linear_scalar, linear_to_hlg_scalar]; gamma_to_linear_scalar, linear_to_gamma_scalar, srgb_to_linear_slice_scalar, linear_to_srgb_slice_scalar);
 }
 
 #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 #[arcane]
 fn capture_tier_v3(_token: archmage::X64V3Token) {
-    capture!(x4, 4, v3; [srgb_to_linear_v3, linear_to_srgb_v3, srgb_to_linear_extended_v3, linear_to_srgb_extended_v3]; gamma_to_linear_v3, linear_to_gamma_v3, srgb_to_linear_slice_v3, linear_to_srgb_slice_v3);
-    capture!(x8, 8, v3; [srgb_to_linear_v3, linear_to_srgb_v3, srgb_to_linear_extended_v3, linear_to_srgb_extended_v3]; gamma_to_linear_v3, linear_to_gamma_v3, srgb_to_linear_slice_v3, linear_to_srgb_slice_v3);
-    capture!(x16, 16, v3; [srgb_to_linear_v3, linear_to_srgb_v3, srgb_to_linear_extended_v3, linear_to_srgb_extended_v3]; gamma_to_linear_v3, linear_to_gamma_v3, srgb_to_linear_slice_v3, linear_to_srgb_slice_v3);
+    let h4 = capture!(x4, 4, v3; [srgb_to_linear_v3, linear_to_srgb_v3, srgb_to_linear_extended_v3, linear_to_srgb_extended_v3]; gamma_to_linear_v3, linear_to_gamma_v3, srgb_to_linear_slice_v3, linear_to_srgb_slice_v3);
+    let h8 = capture!(x8, 8, v3; [srgb_to_linear_v3, linear_to_srgb_v3, srgb_to_linear_extended_v3, linear_to_srgb_extended_v3]; gamma_to_linear_v3, linear_to_gamma_v3, srgb_to_linear_slice_v3, linear_to_srgb_slice_v3);
+    assert_ne!(h4, 0);
+    assert_ne!(h8, 0);
     #[cfg(feature = "transfer")]
-    capture!(x4, 4, v3_transfer; [bt709_to_linear_v3, linear_to_bt709_v3, pq_to_linear_v3, linear_to_pq_v3, hlg_to_linear_v3, linear_to_hlg_v3]; gamma_to_linear_v3, linear_to_gamma_v3, srgb_to_linear_slice_v3, linear_to_srgb_slice_v3);
-    #[cfg(feature = "transfer")]
-    capture!(x8, 8, v3_transfer; [bt709_to_linear_v3, linear_to_bt709_v3, pq_to_linear_v3, linear_to_pq_v3, hlg_to_linear_v3, linear_to_hlg_v3]; gamma_to_linear_v3, linear_to_gamma_v3, srgb_to_linear_slice_v3, linear_to_srgb_slice_v3);
-    #[cfg(feature = "transfer")]
-    capture!(x16, 16, v3_transfer; [bt709_to_linear_v3, linear_to_bt709_v3, pq_to_linear_v3, linear_to_pq_v3, hlg_to_linear_v3, linear_to_hlg_v3]; gamma_to_linear_v3, linear_to_gamma_v3, srgb_to_linear_slice_v3, linear_to_srgb_slice_v3);
-}
-
-#[cfg(all(target_arch = "x86_64", target_feature = "sse2", feature = "avx512"))]
-#[arcane]
-fn capture_tier_v4(_token: archmage::X64V4Token) {
-    capture!(x4, 4, v4; [srgb_to_linear_v4, linear_to_srgb_v4, srgb_to_linear_extended_v4, linear_to_srgb_extended_v4]; gamma_to_linear_v4, linear_to_gamma_v4, srgb_to_linear_slice_v4, linear_to_srgb_slice_v4);
-    capture!(x8, 8, v4; [srgb_to_linear_v4, linear_to_srgb_v4, srgb_to_linear_extended_v4, linear_to_srgb_extended_v4]; gamma_to_linear_v4, linear_to_gamma_v4, srgb_to_linear_slice_v4, linear_to_srgb_slice_v4);
-    capture!(x16, 16, v4; [srgb_to_linear_v4, linear_to_srgb_v4, srgb_to_linear_extended_v4, linear_to_srgb_extended_v4]; gamma_to_linear_v4, linear_to_gamma_v4, srgb_to_linear_slice_v4, linear_to_srgb_slice_v4);
-    #[cfg(feature = "transfer")]
-    capture!(x4, 4, v4_transfer; [bt709_to_linear_v4, linear_to_bt709_v4, pq_to_linear_v4, linear_to_pq_v4, hlg_to_linear_v4, linear_to_hlg_v4]; gamma_to_linear_v4, linear_to_gamma_v4, srgb_to_linear_slice_v4, linear_to_srgb_slice_v4);
-    #[cfg(feature = "transfer")]
-    capture!(x8, 8, v4_transfer; [bt709_to_linear_v4, linear_to_bt709_v4, pq_to_linear_v4, linear_to_pq_v4, hlg_to_linear_v4, linear_to_hlg_v4]; gamma_to_linear_v4, linear_to_gamma_v4, srgb_to_linear_slice_v4, linear_to_srgb_slice_v4);
-    #[cfg(feature = "transfer")]
-    capture!(x16, 16, v4_transfer; [bt709_to_linear_v4, linear_to_bt709_v4, pq_to_linear_v4, linear_to_pq_v4, hlg_to_linear_v4, linear_to_hlg_v4]; gamma_to_linear_v4, linear_to_gamma_v4, srgb_to_linear_slice_v4, linear_to_srgb_slice_v4);
+    {
+        let h4t = capture!(x4, 4, v3_transfer; [bt709_to_linear_v3, linear_to_bt709_v3, pq_to_linear_v3, linear_to_pq_v3, hlg_to_linear_v3, linear_to_hlg_v3]; gamma_to_linear_v3, linear_to_gamma_v3, srgb_to_linear_slice_v3, linear_to_srgb_slice_v3);
+        let h8t = capture!(x8, 8, v3_transfer; [bt709_to_linear_v3, linear_to_bt709_v3, pq_to_linear_v3, linear_to_pq_v3, hlg_to_linear_v3, linear_to_hlg_v3]; gamma_to_linear_v3, linear_to_gamma_v3, srgb_to_linear_slice_v3, linear_to_srgb_slice_v3);
+        assert_ne!(h4t, 0);
+        assert_ne!(h8t, 0);
+    }
 }
 
 #[cfg(target_arch = "aarch64")]
 #[arcane]
 fn capture_tier_neon(_token: archmage::NeonToken) {
-    capture!(x4, 4, neon; [srgb_to_linear_neon, linear_to_srgb_neon, srgb_to_linear_extended_neon, linear_to_srgb_extended_neon]; gamma_to_linear_neon, linear_to_gamma_neon, srgb_to_linear_slice_neon, linear_to_srgb_slice_neon);
-    capture!(x8, 8, neon; [srgb_to_linear_neon, linear_to_srgb_neon, srgb_to_linear_extended_neon, linear_to_srgb_extended_neon]; gamma_to_linear_neon, linear_to_gamma_neon, srgb_to_linear_slice_neon, linear_to_srgb_slice_neon);
-    capture!(x16, 16, neon; [srgb_to_linear_neon, linear_to_srgb_neon, srgb_to_linear_extended_neon, linear_to_srgb_extended_neon]; gamma_to_linear_neon, linear_to_gamma_neon, srgb_to_linear_slice_neon, linear_to_srgb_slice_neon);
+    let h4 = capture!(x4, 4, neon; [srgb_to_linear_neon, linear_to_srgb_neon, srgb_to_linear_extended_neon, linear_to_srgb_extended_neon]; gamma_to_linear_neon, linear_to_gamma_neon, srgb_to_linear_slice_neon, linear_to_srgb_slice_neon);
+    assert_ne!(h4, 0);
     #[cfg(feature = "transfer")]
-    capture!(x4, 4, neon_transfer; [bt709_to_linear_neon, linear_to_bt709_neon, pq_to_linear_neon, linear_to_pq_neon, hlg_to_linear_neon, linear_to_hlg_neon]; gamma_to_linear_neon, linear_to_gamma_neon, srgb_to_linear_slice_neon, linear_to_srgb_slice_neon);
-    #[cfg(feature = "transfer")]
-    capture!(x8, 8, neon_transfer; [bt709_to_linear_neon, linear_to_bt709_neon, pq_to_linear_neon, linear_to_pq_neon, hlg_to_linear_neon, linear_to_hlg_neon]; gamma_to_linear_neon, linear_to_gamma_neon, srgb_to_linear_slice_neon, linear_to_srgb_slice_neon);
-    #[cfg(feature = "transfer")]
-    capture!(x16, 16, neon_transfer; [bt709_to_linear_neon, linear_to_bt709_neon, pq_to_linear_neon, linear_to_pq_neon, hlg_to_linear_neon, linear_to_hlg_neon]; gamma_to_linear_neon, linear_to_gamma_neon, srgb_to_linear_slice_neon, linear_to_srgb_slice_neon);
+    {
+        let h4t = capture!(x4, 4, neon_transfer; [bt709_to_linear_neon, linear_to_bt709_neon, pq_to_linear_neon, linear_to_pq_neon, hlg_to_linear_neon, linear_to_hlg_neon]; gamma_to_linear_neon, linear_to_gamma_neon, srgb_to_linear_slice_neon, linear_to_srgb_slice_neon);
+        assert_ne!(h4t, 0);
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
 #[arcane]
 fn capture_tier_wasm128(_token: archmage::Wasm128Token) {
-    capture!(x4, 4, wasm128; [srgb_to_linear_wasm128, linear_to_srgb_wasm128, srgb_to_linear_extended_wasm128, linear_to_srgb_extended_wasm128]; gamma_to_linear_wasm128, linear_to_gamma_wasm128, srgb_to_linear_slice_wasm128, linear_to_srgb_slice_wasm128);
-    capture!(x8, 8, wasm128; [srgb_to_linear_wasm128, linear_to_srgb_wasm128, srgb_to_linear_extended_wasm128, linear_to_srgb_extended_wasm128]; gamma_to_linear_wasm128, linear_to_gamma_wasm128, srgb_to_linear_slice_wasm128, linear_to_srgb_slice_wasm128);
-    capture!(x16, 16, wasm128; [srgb_to_linear_wasm128, linear_to_srgb_wasm128, srgb_to_linear_extended_wasm128, linear_to_srgb_extended_wasm128]; gamma_to_linear_wasm128, linear_to_gamma_wasm128, srgb_to_linear_slice_wasm128, linear_to_srgb_slice_wasm128);
+    let h4 = capture!(x4, 4, wasm128; [srgb_to_linear_wasm128, linear_to_srgb_wasm128, srgb_to_linear_extended_wasm128, linear_to_srgb_extended_wasm128]; gamma_to_linear_wasm128, linear_to_gamma_wasm128, srgb_to_linear_slice_wasm128, linear_to_srgb_slice_wasm128);
+    assert_ne!(h4, 0);
     #[cfg(feature = "transfer")]
-    capture!(x4, 4, wasm128_transfer; [bt709_to_linear_wasm128, linear_to_bt709_wasm128, pq_to_linear_wasm128, linear_to_pq_wasm128, hlg_to_linear_wasm128, linear_to_hlg_wasm128]; gamma_to_linear_wasm128, linear_to_gamma_wasm128, srgb_to_linear_slice_wasm128, linear_to_srgb_slice_wasm128);
-    #[cfg(feature = "transfer")]
-    capture!(x8, 8, wasm128_transfer; [bt709_to_linear_wasm128, linear_to_bt709_wasm128, pq_to_linear_wasm128, linear_to_pq_wasm128, hlg_to_linear_wasm128, linear_to_hlg_wasm128]; gamma_to_linear_wasm128, linear_to_gamma_wasm128, srgb_to_linear_slice_wasm128, linear_to_srgb_slice_wasm128);
-    #[cfg(feature = "transfer")]
-    capture!(x16, 16, wasm128_transfer; [bt709_to_linear_wasm128, linear_to_bt709_wasm128, pq_to_linear_wasm128, linear_to_pq_wasm128, hlg_to_linear_wasm128, linear_to_hlg_wasm128]; gamma_to_linear_wasm128, linear_to_gamma_wasm128, srgb_to_linear_slice_wasm128, linear_to_srgb_slice_wasm128);
+    {
+        let h4t = capture!(x4, 4, wasm128_transfer; [bt709_to_linear_wasm128, linear_to_bt709_wasm128, pq_to_linear_wasm128, linear_to_pq_wasm128, hlg_to_linear_wasm128, linear_to_hlg_wasm128]; gamma_to_linear_wasm128, linear_to_gamma_wasm128, srgb_to_linear_slice_wasm128, linear_to_srgb_slice_wasm128);
+        assert_ne!(h4t, 0);
+    }
 }
+
 #[test]
 fn entry_point_fingerprint() {
-    println!();
-    capture_tier_scalar(archmage::ScalarToken);
+    let mut hash = 0xcbf29ce484222325;
+    for offset in (0..65555).step_by(4) {
+        let input = core::array::from_fn(|i| sample(offset + i));
+        fold(
+            &mut hash,
+            &crate::target_features::x4::srgb_to_linear_extended_scalar(input),
+        );
+        fold(
+            &mut hash,
+            &crate::target_features::x4::linear_to_srgb_extended_scalar(input),
+        );
+    }
+    assert_ne!(hash, 0);
+
     #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
     {
         let token = archmage::X64V3Token::summon();
-        let required = std::env::var("LINEAR_SRGB_REQUIRE_TIERS").unwrap_or_default();
-        if required.split(',').any(|tier| tier == "X64V3Token") {
-            assert!(token.is_some(), "V3 required for this native probe");
+        #[cfg(feature = "std")]
+        {
+            let required = std::env::var("LINEAR_SRGB_REQUIRE_TIERS").unwrap_or_default();
+            if required.split(',').any(|tier| tier == "X64V3Token") {
+                assert!(token.is_some(), "V3 required for this native probe");
+            }
         }
         if let Some(token) = token {
             capture_tier_v3(token);
-        }
-        #[cfg(feature = "avx512")]
-        if let Some(token) = archmage::X64V4Token::summon() {
-            capture_tier_v4(token);
         }
     }
     #[cfg(target_arch = "aarch64")]

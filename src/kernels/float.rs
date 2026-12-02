@@ -678,8 +678,9 @@ width!(
     gamma_slice_x8,
     gamma_slice_x8_cfg;
 );
-// The x16 array adapters are used only by native entry points on x86_64.
+// The x16 kernels are used only on x86-64.
 width!(
+    #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
     x16,
     f32x16,
     F32x16Backend,
@@ -689,5 +690,4 @@ width!(
     gamma_x16_cfg,
     gamma_slice_x16,
     gamma_slice_x16_cfg;
-    #[cfg(not(all(target_arch = "x86_64", not(target_feature = "sse2"))))]
 );
