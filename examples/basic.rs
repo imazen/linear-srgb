@@ -1,4 +1,6 @@
-//! Basic usage of linear-srgb conversions.
+//! Basic conversions and the legacy table wrapper.
+
+#![allow(deprecated)] // Exercise the compatibility wrapper.
 
 use linear_srgb::default::{
     SrgbConverter, linear_to_srgb, linear_to_srgb_u8, srgb_to_linear, srgb_u8_to_linear,
@@ -26,7 +28,7 @@ fn main() {
         );
     }
 
-    // LUT-based conversion (faster for batch processing)
+    // Legacy LUT wrapper
     println!("\n=== LUT-based Conversion ===");
     let conv = SrgbConverter::new();
 

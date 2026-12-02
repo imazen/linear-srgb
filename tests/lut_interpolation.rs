@@ -1,7 +1,8 @@
-use linear_srgb::lut::lut_interp_linear_float;
-
 #[test]
+#[allow(deprecated)]
 fn interpolation_preserves_small_values_and_knots() {
+    use linear_srgb::lut::lut_interp_linear_float;
+
     for bits in (1..=1.0f32.to_bits()).step_by(8191) {
         let x = f32::from_bits(bits);
         assert_eq!(lut_interp_linear_float(x, &[0.0, 1.0]).to_bits(), bits);

@@ -110,7 +110,6 @@ pub use crate::simd::{
     linear_to_srgb_u16_rgba_slice_fast,
     // u16 slices
     linear_to_srgb_u16_slice,
-    linear_to_srgb_u16_slice_fast,
     srgb_to_linear_extended_rgba_slice,
     srgb_to_linear_extended_slice,
     // Fused premultiply/unpremultiply
@@ -129,6 +128,15 @@ pub use crate::simd::{
     unpremultiply_linear_to_srgb_rgba_slice,
     unpremultiply_linear_to_srgb_u8_rgba_slice,
 };
+
+/// Encode linear samples to U16 sRGB with a square-root-indexed table.
+///
+/// The table path can differ by one U16 code on an integer round trip.
+#[deprecated(since = "0.6.14", note = "use linear_to_srgb_u16_slice")]
+#[inline]
+pub fn linear_to_srgb_u16_slice_fast(input: &[f32], output: &mut [u16]) {
+    crate::simd::linear_to_srgb_u16_slice_fast(input, output)
+}
 
 // Deprecated gamma premultiply/unpremultiply re-exports
 #[allow(deprecated)]
@@ -151,9 +159,31 @@ pub use crate::tf::bt709::{bt709_to_linear, linear_to_bt709};
 #[cfg(feature = "transfer")]
 pub use crate::tf::hlg::{hlg_to_linear, linear_to_hlg};
 #[cfg(feature = "transfer")]
-pub use crate::tf::pq::{
-    linear_to_pq, linear_to_pq_precise_slice, pq_to_linear, pq_to_linear_precise_slice,
-};
+pub use crate::tf::pq::{linear_to_pq, pq_to_linear};
+
+/// Decode normalized ST 2084 PQ to linear light using the reference formula.
+/// Linear 1.0 represents 10,000 cd/m².
+#[cfg(feature = "transfer")]
+#[deprecated(
+    since = "0.6.14",
+    note = "use precise::pq_to_linear_precise_slice for the same results"
+)]
+#[inline]
+pub fn pq_to_linear_precise_slice(values: &mut [f32]) {
+    crate::precise::pq_to_linear_precise_slice(values)
+}
+
+/// Encode linear light to normalized ST 2084 PQ using the reference formula.
+/// Linear 1.0 represents 10,000 cd/m².
+#[cfg(feature = "transfer")]
+#[deprecated(
+    since = "0.6.14",
+    note = "use precise::linear_to_pq_precise_slice for the same results"
+)]
+#[inline]
+pub fn linear_to_pq_precise_slice(values: &mut [f32]) {
+    crate::precise::linear_to_pq_precise_slice(values)
+}
 
 // ============================================================================
 // Transfer function slice operations (behind `transfer` feature)
@@ -182,4 +212,5 @@ pub use crate::simd::{
 // LUT converter (zero-cost const tables)
 // ============================================================================
 
+#[allow(deprecated)]
 pub use crate::lut::SrgbConverter;

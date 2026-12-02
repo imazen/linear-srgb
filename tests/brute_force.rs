@@ -1229,6 +1229,7 @@ fn negative_zero_handling() {
 // ============================================================================
 
 #[test]
+#[allow(deprecated)]
 fn const_lut_u8_matches_precise() {
     use linear_srgb::lut::SrgbConverter;
 
@@ -1247,6 +1248,7 @@ fn const_lut_u8_matches_precise() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn const_lut_u8_cross_check() {
     use linear_srgb::default::srgb_u8_to_linear;
     use linear_srgb::lut::SrgbConverter;
@@ -1405,6 +1407,7 @@ fn fmla_f64() {
 // ============================================================================
 
 #[test]
+#[allow(deprecated)]
 fn srgb_converter_accuracy() {
     use linear_srgb::lut::SrgbConverter;
 
@@ -1433,6 +1436,7 @@ fn srgb_converter_accuracy() {
 // ============================================================================
 
 #[test]
+#[allow(deprecated)]
 fn lut_interp_edge_cases() {
     use linear_srgb::lut::lut_interp_linear_float;
 
@@ -1474,6 +1478,7 @@ fn lut_table_16bit() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn lut_table_10bit() {
     use linear_srgb::lut::LinearTable10;
 
@@ -1495,6 +1500,7 @@ fn lut_table_10bit() {
 // ============================================================================
 
 #[test]
+#[allow(deprecated)]
 fn binary_blob_linear_table_8_matches_runtime() {
     use linear_srgb::lut::LinearizationTable;
 
@@ -1513,6 +1519,7 @@ fn binary_blob_linear_table_8_matches_runtime() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn binary_blob_encode_table_12_matches_runtime() {
     use linear_srgb::lut::{EncodingTable, SrgbConverter};
 
