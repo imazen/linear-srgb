@@ -83,12 +83,18 @@ next breaking release.
   Other changes keep float RGBA in registers, simplify integer LUT and
   alpha quantization, reduce work in PQ polynomial evaluation, and outline
   partial tails. AVX-512 slice dispatch uses the V4 tier.
-- **Measured trade-offs.** On the Ryzen 9 7900X benchmark candidate,
-  large-buffer sRGB RGBA decode rose from 4.25 to 14.9 GiB/s and PQ decode
-  from 11.2 to 12.8 GiB/s. Plain sRGB was roughly flat. HLG encode fell from
-  14.0 to 12.2 GiB/s, BT.709 decode from 9.08 to 8.40 GiB/s, and BT.709 encode
-  from 10.7 to 9.36 GiB/s. See the [benchmark and codegen report](benchmarks/codegen_and_ablation_2026-11-21.md)
-  for the tested revision, full results, and strict and relaxed WASM sizes.
+- **Near-black PQ costs more.** The dark-interval correction evaluates
+  the reference formula. On a 2,097,152-sample all-dark AVX2 buffer, a
+  Ryzen 9 7900X run took roughly 97 ms in either direction, up from
+  0.6 ms for decode and 1.0 ms for encode in 0.6.12. These are indicative
+  timings from a noisy host and a workload with every value in the
+  fallback interval. Typical image cost depends on the share of dark samples.
+- **Other throughput changes.** An earlier Ryzen 9 7900X benchmark
+  candidate increased large-buffer sRGB RGBA decode from 4.25 to 14.9 GiB/s,
+  with plain sRGB roughly flat. HLG encode fell from 14.0 to 12.2 GiB/s,
+  BT.709 decode from 9.08 to 8.40 GiB/s, and BT.709 encode from 10.7 to
+  9.36 GiB/s. See the [benchmark and codegen report](benchmarks/codegen_and_ablation_2026-11-21.md)
+  for the tested revision and strict and relaxed WASM sizes.
 - **Build requirements.** `archmage` and `magetypes` now require 0.9.33 or a
   compatible newer version, and shared transcendental code uses `magemath`
   0.1.0. Projects pinning older Archmage or Magetypes versions may need to
