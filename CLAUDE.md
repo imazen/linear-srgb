@@ -2,7 +2,19 @@
 
 ## Current transition
 
-See [docs/SIMD_TRANSITION.md](docs/SIMD_TRANSITION.md) for the branch, issue and TODO inventory checked 2026-11-05. PR #30 adds `target_features` and deprecates the retained `tokens` module; it is open, not a published release. Ordinary code uses `default`; SIMD contexts use direct `target_features::x4`/`x8` array/slice replacements without exchanging dependency tokens. `tokens::x16` is deprecated without a direct public replacement; extra internal width/tier helpers stay private. The owner approved removal of consumer token reexports and token-taking operation surfaces in the next version. Keep the current additive change compatible.
+See [docs/SIMD_TRANSITION.md](docs/SIMD_TRANSITION.md) for the historical
+branch and issue inventory. PR #33 supersedes closed PR #30 and contains its
+`target_features` API and `tokens` deprecations. Ordinary code uses
+`default`. SIMD contexts can use `target_features::x4`/`x8` array and slice
+APIs without sharing dependency tokens. `tokens::x16` has no direct public
+replacement. The 0.6 release keeps the deprecated token APIs for compatibility.
+
+PR #35 branches before the big-endian LUT fix in #33. On x86-64, a locked
+build of main at `c103c1ce` passed its frozen numerical goldens. The #33
+release stack and #35 each differed in 522 chunks or cases against the same
+fixtures. Compared with the #33 stack, #35 produced different results in
+23 of those PQ chunks across scalar, slice, RGBA and token entry points.
+The release stack keeps #35 pending numerical review.
 
 ## Known Bugs
 
