@@ -2,9 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
   pull_request:
-    branches: [main]
+    branches: [main, api/target-features]
 
 env:
   CARGO_TERM_COLOR: always
@@ -60,6 +61,7 @@ jobs:
           - ""                          # no features (no_std, no avx512)
           - "std"                       # std only, no avx512
           - "std,avx512"               # default feature set
+          - "transfer"                 # no_std transfer kernels
           - "std,transfer"             # transfer without avx512
           - "std,iec"                  # IEC legacy constants
           - "std,avx512,transfer"      # all runtime features
@@ -87,6 +89,27 @@ jobs:
         run: cargo check --no-default-features
         if: matrix.features == ''
 
+  soft-float-x86:
+    name: x86_64-unknown-none (${{ matrix.features || 'no features' }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        features: ["", "transfer", "transfer,avx512,precise-portable"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-none
+      - uses: Swatinem/rust-cache@v2
+      - name: Build scalar fallback
+        env:
+          RUSTFLAGS: -Dwarnings
+        run: |
+          set -o pipefail
+          cargo build --color never --target x86_64-unknown-none --no-default-features --features "${{ matrix.features }}" 2>&1 | tee "$RUNNER_TEMP/soft-float-build.log"
+          ! grep -E '(^warning:|future version of Rust)' "$RUNNER_TEMP/soft-float-build.log"
+
   wasm:
     name: WASM SIMD128
     runs-on: ubuntu-latest
@@ -100,7 +123,7 @@ jobs:
           targets: wasm32-unknown-unknown,wasm32-wasip1
 
       - name: Install wasmtime
-        run: curl https://wasmtime.dev/install.sh -sSf | bash && echo "$HOME/.wasmtime/bin" >> "$GITHUB_PATH"
+        uses: taiki-e/install-action@wasmtime
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
@@ -111,7 +134,7 @@ jobs:
           RUSTFLAGS: -C target-feature=+simd128
 
       - name: Test WASM (wasm32-wasip1)
-        run: cargo test --target wasm32-wasip1 --features "std,transfer" --release --lib
+        run: cargo test --target wasm32-wasip1 --features "std,transfer" --release --lib --test target_features --test target_features_dispatch --test tier_parity --test remaining_parity --test transfer_rails
         env:
           RUSTFLAGS: -C target-feature=+simd128
           CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime --dir=.
@@ -172,8 +195,11 @@ jobs:
       - name: Check formatting
         run: cargo fmt --check
 
-      - name: Clippy (all features)
-        run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: Clippy (active features)
+        run: cargo clippy --all-targets --features transfer,iec,precise-portable -- -D warnings
+
+      - name: Clippy (all features including deprecated)
+        run: cargo clippy --all-targets --all-features -- -D warnings -A deprecated
 
   bench:
     name: Benchmarks
