@@ -199,13 +199,11 @@ fn linear_to_pq_fallback<const N: usize>(source: [f32; N], mut result: [f32; N])
 macro_rules! pq_for {
     (
         $decode_poly:ident,
-        $try_decode:ident,
         $decode_cfg:ident,
         $decode:ident,
         $decode_slice_cfg:ident,
         $decode_slice:ident,
         $encode_poly:ident,
-        $try_encode:ident,
         $encode_cfg:ident,
         $encode:ident,
         $encode_slice_cfg:ident,
@@ -237,16 +235,6 @@ macro_rules! pq_for {
             let result = $float::blend(v.simd_ge(one), one, (p / q) & positive);
             let fallback = (positive & v.simd_lt(floor)) | v.simd_ne(v);
             (fallback, result)
-        }
-
-        #[inline(always)]
-        pub(crate) fn $try_decode<T: $backend>(t: T, v: $float<T>) -> Option<$float<T>> {
-            let (fallback, result) = $decode_poly(t, v);
-            if fallback.bitcast_to_i32().any_true() {
-                None
-            } else {
-                Some(result)
-            }
         }
 
         #[allow(dead_code)]
@@ -289,14 +277,16 @@ macro_rules! pq_for {
                 );
                 return;
             }
+            // The block kernel reuses its polynomial result when patching
+            // exceptional lanes with the reference formula.
             fn slow<T: $backend>(t: T, chunk: [f32; $width]) -> [f32; $width] {
                 $decode(t, $float::from_array_t(t, chunk)).to_array()
             }
-            crate::kernels::map_slice_try_inline!(
+            crate::kernels::map_slice_inline!(
                 values,
                 $width,
                 t,
-                |chunk| $try_decode(t, $float::from_array_t(t, chunk)).map(|r| r.to_array()),
+                |chunk| $decode(t, $float::from_array_t(t, chunk)).to_array(),
                 slow::<T>
             );
         }
@@ -328,16 +318,6 @@ macro_rules! pq_for {
             let result = $float::blend(v.simd_ge(one), one, (p / q) & positive);
             let fallback = (positive & v.simd_lt(floor)) | v.simd_ne(v);
             (fallback, result)
-        }
-
-        #[inline(always)]
-        pub(crate) fn $try_encode<T: $backend>(t: T, v: $float<T>) -> Option<$float<T>> {
-            let (fallback, result) = $encode_poly(t, v);
-            if fallback.bitcast_to_i32().any_true() {
-                None
-            } else {
-                Some(result)
-            }
         }
 
         #[allow(dead_code)]
@@ -383,11 +363,11 @@ macro_rules! pq_for {
             fn slow<T: $backend>(t: T, chunk: [f32; $width]) -> [f32; $width] {
                 $encode(t, $float::from_array_t(t, chunk)).to_array()
             }
-            crate::kernels::map_slice_try_inline!(
+            crate::kernels::map_slice_inline!(
                 values,
                 $width,
                 t,
-                |chunk| $try_encode(t, $float::from_array_t(t, chunk)).map(|r| r.to_array()),
+                |chunk| $encode(t, $float::from_array_t(t, chunk)).to_array(),
                 slow::<T>
             );
         }
@@ -402,13 +382,11 @@ macro_rules! pq_for {
 
 pq_for!(
     pq_to_linear_poly_x4,
-    try_pq_to_linear_x4,
     pq_to_linear_x4_cfg,
     pq_to_linear_x4,
     pq_to_linear_slice_x4_cfg,
     pq_to_linear_slice_x4,
     linear_to_pq_poly_x4,
-    try_linear_to_pq_x4,
     linear_to_pq_x4_cfg,
     linear_to_pq_x4,
     linear_to_pq_slice_x4_cfg,
@@ -420,13 +398,11 @@ pq_for!(
 );
 pq_for!(
     pq_to_linear_poly_x8,
-    try_pq_to_linear_x8,
     pq_to_linear_x8_cfg,
     pq_to_linear_x8,
     pq_to_linear_slice_x8_cfg,
     pq_to_linear_slice_x8,
     linear_to_pq_poly_x8,
-    try_linear_to_pq_x8,
     linear_to_pq_x8_cfg,
     linear_to_pq_x8,
     linear_to_pq_slice_x8_cfg,
@@ -438,13 +414,11 @@ pq_for!(
 );
 pq_for!(
     pq_to_linear_poly_x16,
-    try_pq_to_linear_x16,
     pq_to_linear_x16_cfg,
     pq_to_linear_x16,
     pq_to_linear_slice_x16_cfg,
     pq_to_linear_slice_x16,
     linear_to_pq_poly_x16,
-    try_linear_to_pq_x16,
     linear_to_pq_x16_cfg,
     linear_to_pq_x16,
     linear_to_pq_slice_x16_cfg,
