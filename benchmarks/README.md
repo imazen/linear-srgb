@@ -15,6 +15,91 @@ of 2,097,152 samples with a 997-value repeating ramp in the listed interval.
 The input copy was outside the timed region. These paired measurements
 ran for 30 rounds on each of two cores and showed scheduling variability.
 
+## Extended sRGB before and after
+
+December 2, 2026. The before revision (`f8767ea`) uses the platform `powf`
+beyond the rational fits. The after revision (`e1ef883`) uses portable Magemath
+Highp, with bounded fixed-exponent profiles for normal bases and results.
+On x86, the outlier loop runs inside the selected tier's FMA feature context,
+so the scalar power graph uses inline hardware FMA.
+Both revisions run through the public extended slice functions with default
+features, Rust 1.99.1, Archmage and Magetypes 0.9.33, and Magemath 0.1.1.
+
+Zenbench 0.1.11 interleaved the measurements and recorded mean thread CPU
+time per 16,384-float row, excluding the input copy. RGBA rows hold 12,288
+color samples and alpha stays at 0.5. Fallback magnitudes span roughly 8–256
+in decode and 64–2048 in encode. The Ryzen 9 7900X ran AVX-512 for 36–45 rounds
+on one pinned logical CPU. Apple M6 ran NEON for 30 rounds with the OS
+selecting the core. The benchmark process peaked at 0.11 GiB RSS on Ryzen
+and 0.02 GiB on M6. The measured portable revision (`2935de3`) emits the
+same x86 fallback instructions as the current `try_v3()` implementation.
+
+| All color samples use power | Ryzen 7900X, µs before → after | Apple M6, µs before → after |
+| --- | ---: | ---: |
+| Plain decode | 220.14 → 222.10 | 51.30 → 53.91 |
+| Plain encode | 224.56 → 221.05 | 52.14 → 54.81 |
+| RGBA decode | 204.85 → 207.70 | 47.00 → 39.76 |
+| RGBA encode | 212.54 → 218.32 | 44.62 → 40.64 |
+
+| One fallback color sample in 256 | Ryzen 7900X, µs before → after | Apple M6, µs before → after |
+| --- | ---: | ---: |
+| Plain decode | 14.25 → 14.77 | 5.27 → 5.24 |
+| Plain encode | 15.35 → 16.56 | 5.49 → 5.60 |
+| RGBA decode | 10.39 → 11.02 | 5.45 → 5.44 |
+| RGBA encode | 11.85 → 12.34 | 5.69 → 5.69 |
+
+### Midp experiment
+
+The candidate changes the two bounded profiles in the after revision from
+`.highp()` to `.midp()`.
+It uses the same bounds, exponents, rounding after the power, slice dispatch,
+and full-domain Highp fallback for infinity and potential decode overflow.
+
+| All color samples use power | Ryzen 7900X, µs Highp → Midp | Apple M6, µs Highp → Midp |
+| --- | ---: | ---: |
+| Plain decode | 222.10 → 436.12 | 53.91 → 47.91 |
+| Plain encode | 221.05 → 423.78 | 54.81 → 46.79 |
+| RGBA decode | 207.70 → 360.15 | 39.76 → 37.16 |
+| RGBA encode | 218.32 → 364.60 | 40.64 → 35.91 |
+
+Both CPUs produced the same error statistics. The dense sweep covers every
+positive `f32` in `(8, 256]` for decode and `(64, 2048]` for encode, or
+41,943,040 inputs in each direction. The wide sweep starts at the first input
+above each fit and samples every 509th positive `f32` through the finite
+range. It includes 829,455 finite decode results and 2,010,630 finite encode
+results.
+
+| Midp error against Highp | Dense sweep | Wide sweep |
+| --- | ---: | ---: |
+| Decode max | 19 ULP / 1.1774 ppm | 98 ULP / 5.8904 ppm |
+| Encode max | 6 ULP / 0.4830 ppm | 40 ULP / 2.5451 ppm |
+| Decode results differing | 37,502,514 | 765,729 |
+| Encode results differing | 27,072,646 | 1,847,249 |
+
+596,594 dense decode results exceeded 10 ULP. All dense encode results
+stayed within 6 ULP. Both directions had zero decreases between consecutive
+tested inputs. Highp gives the same power results across scalar and native
+paths and has lower fallback-heavy slice costs on Ryzen.
+
+### Reproduce the comparison
+
+The [preparation script](../tools/precision-review/extended_power.sh) stages
+the public baseline, the selected revision, and the two-line Midp variant
+in a new directory. The
+[Rust harness](../tools/precision-review/extended_power.rs) runs the sweeps
+and times all three candidates through their public slice entry points.
+The script defaults to the checked-out revision for the portable profiles
+and accepts an optional revision argument.
+
+```sh
+mkdir -p "$HOME/tmp"
+review_dir=$(mktemp -d "$HOME/tmp/extended-srgb-review.XXXXXX")/review
+bash tools/precision-review/extended_power.sh "$review_dir"
+cd "$review_dir"
+cargo +1.99.1 run --release -- --accuracy
+cargo +1.99.1 run --release -- --rounds=45 --format=csv
+```
+
 ## What is compared
 
 The benches answer "which of our own paths is fastest for this conversion, and

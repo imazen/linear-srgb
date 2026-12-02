@@ -49,6 +49,14 @@
 //! assert_eq!(bulk[0].to_bits(), srgb_to_linear(0.125).to_bits());
 //! ```
 
+//! # Extended-range sRGB
+//!
+//! Extended slice and RGBA conversions use a rational fit through magnitude
+//! 8 for decode and 64 for encode. Beyond those limits they use a portable
+//! power calculation with the same rounding on each backend. Within the fit,
+//! enable `precise-portable` on WASM to match the native fused rounding policy.
+//! The formula-based functions in [`crate::precise`] use platform `powf()`.
+
 #[archmage::attune(_*_t)]
 fn srgb_to_linear_tier(token: Token, gamma: f32) -> f32 {
     crate::lanes::srgb_to_linear_with_token(token, gamma)
