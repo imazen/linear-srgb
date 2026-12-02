@@ -1,20 +1,33 @@
-# Numerical goldens from main
+# Numerical goldens
 
-These fixtures freeze **main before PR #30 merges**, at numerical source
-[`c5b83e3e`](https://github.com/imazen/linear-srgb/commit/c5b83e3e950e7e5955eb64174eddecc7a90d4c08).
-They must not be regenerated from the PR to accept its output. This standalone,
-unpublished package calls the real library through public APIs and has its own
-committed dependency lock. It is excluded from the shipped crate.
+These fixtures capture the reviewed 0.6.13 library from revision
+[`70dcb103`](https://github.com/imazen/linear-srgb/commit/70dcb1031b2b0624c7aad211c53a71514e98ae22).
+The standalone, unpublished harness calls the library's public APIs and
+pins its dependencies in its own lockfile. Cargo excludes it from the crate.
 
-The baseline uses rustc **1.99.1** (`58cf8f9c3`, 2026-10-13), archmage and
-magetypes **0.9.31**, and libm **0.2.16**. WASM runs use Wasmtime **49.0.2**
-and `+simd128`, with global relaxed-SIMD disabled. A preliminary capture under
-the older local beta.2 dependency lock differed in extended-range edge/tail
-hashes on unchanged main. The checked-in fixtures use the committed release
-resolution, not that preliminary capture.
+The capture uses Rust 1.99.1 (`58cf8f9c3`), archmage and magetypes 0.9.33,
+magemath 0.1.1, and libm 0.2.16. WASM uses Wasmtime 49.0.2 with `+simd128`.
+Linux x86-64 was captured with and without AVX-512 dispatch. The ordinary
+fixtures matched exactly in both configurations. The explicit V4 token
+fixture requires AVX-512. The Linux ARM64 capture was checked against
+the native CI results.
 
-The [pre-merge PR #30 comparison](PR30.md) records the changed chunks and
-measured white-endpoint outputs. Main's frozen expectations remain intact.
+Compared with the previous fixtures, 522 x86-64, 444 ARM64, 459 strict WASM
+default, and 444 strict WASM `precise-portable` hashes changed. The optional
+x16 V4 token fixture changed 81 additional hashes. Integer fixtures and all
+256 explicit u8 decode outputs matched.
+
+An x86-64 check of 65,536 normalized inputs found identical sRGB decode
+outputs for both slice decoders versus 0.6.12 and the previous main.
+Changed edge cases include choosing the linear branch at the continuous
+junction, mapping clamped NaN to black, preserving negative zero for
+extended sRGB, and using the reference formula beyond the extended fit.
+For example, extended decode of 64 changes from 13,465.002 to 19,050.709.
+Plain and RGBA paths produced identical RGB bits across that grid and
+27 explicit edge inputs. Single-lane slices agreed with full vectors.
+
+The [pre-merge PR #30 comparison](PR30.md) preserves the output history
+from the original fixtures at `c5b83e3e`.
 
 ## Stored data and coverage
 
@@ -54,21 +67,19 @@ The hash encoding is portable across ISAs, but the test selects an independent
 golden profile for each ISA/arithmetic policy. Passing those checks detects
 drift within a profile; it does **not** enforce cross-ISA output equality.
 
-Comparing the frozen main captures, normalizing only corresponding x4 token
+Comparing the 0.6.13 captures, normalizing only corresponding x4 token
 function suffixes and excluding x86-only x8/x16 APIs:
 
 | Compared with x86-64 | Regular-grid streams identical | Changed edge chunks | Changed tail streams |
 | --- | --- | --- | --- |
-| ARM64 | 99/99 | 23 | 22 |
-| Strict WASM precise-portable | 99/99 | 30 | 22 |
-| Strict WASM default | 23/99 | 73 | 52 |
+| ARM64 | 99/99 | 0 | 0 |
+| Strict WASM precise-portable | 99/99 | 0 | 0 |
+| Strict WASM default | 17/99 | 78 | 52 |
 
 The regular-grid comparison covers the first 65,536 outputs of each common
 grid stream, excluding the appended 256 edge inputs and the separate tail
 streams. All 256 explicit u8 decode outputs match across these profiles.
-Default WASM also differs in the u16 encode and decode grid cases. The edge
-and tail differences have not been attributed to individual input values;
-they must not be described as full native/precise-WASM bit identity.
+Default WASM also differs in the u16 encode and decode grid cases. These counts cover the operations and inputs in the fixtures.
 
 Run `just numerical-goldens-portability` to reproduce this comparison. It
 only reads the committed captures and does not bless their differences or
