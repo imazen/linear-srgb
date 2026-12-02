@@ -176,6 +176,31 @@ pub(crate) fn gamma_outside_fit_slice(values: &mut [f32], exponent: f32) {
     }
 }
 
+#[cfg(target_arch = "x86_64")]
+#[cold]
+#[inline(never)]
+fn preserve_nans_patch<const N: usize>(src: &[f32; N], out: &mut [f32; N]) {
+    for (&s, o) in src.iter().zip(out.iter_mut()) {
+        if s.is_nan() {
+            *o = s;
+        }
+    }
+}
+
+// A full store avoids AVX2's masked-store lowering on the finite hot path.
+#[cfg(target_arch = "x86_64")]
+macro_rules! store_gamma_avx2 {
+    ($v:ident, $result:ident, $slot:ident) => {
+        if $v.simd_ne($v).bitcast_to_i32().any_true() {
+            let mut out = $result.to_array();
+            preserve_nans_patch($slot, &mut out);
+            *$slot = out;
+        } else {
+            $result.store($slot);
+        }
+    };
+}
+
 macro_rules! gamma_for {
     ($name:ident, $name_cfg:ident, $in_range:ident, $zero_exp:ident, $slice:ident, $slice_cfg:ident, $float:ident, $backend:ident, $width:literal) => {
         #[inline(always)]
@@ -247,6 +272,21 @@ macro_rules! gamma_for {
                 fn tail_zero<T: $backend>(t: T, chunk: [f32; $width]) -> [f32; $width] {
                     $zero_exp(t, $float::from_array_t(t, chunk)).to_array()
                 }
+                #[cfg(target_arch = "x86_64")]
+                if $width == 8 {
+                    let (chunks, remainder) = values.as_chunks_mut::<$width>();
+                    let zero = $float::zero_t(t);
+                    let one = $float::splat_t(t, 1.0);
+                    for slot in chunks {
+                        let v = $float::load_t(t, slot);
+                        let result = v.simd_gt(zero) & one;
+                        store_gamma_avx2!(v, result, slot);
+                    }
+                    if !remainder.is_empty() {
+                        crate::kernels::finish_tail_cold(remainder, t, tail_zero::<T>);
+                    }
+                    return;
+                }
                 crate::kernels::map_slice_inline!(
                     values,
                     $width,
@@ -258,6 +298,19 @@ macro_rules! gamma_for {
             }
             fn tail_in_range<T: $backend>((t, n): (T, f32), chunk: [f32; $width]) -> [f32; $width] {
                 $in_range(t, $float::from_array_t(t, chunk), n).to_array()
+            }
+            #[cfg(target_arch = "x86_64")]
+            if $width == 8 {
+                let (chunks, remainder) = values.as_chunks_mut::<$width>();
+                for slot in chunks {
+                    let v = $float::load_t(t, slot);
+                    let result = v.powf::<GAMMA>(n);
+                    store_gamma_avx2!(v, result, slot);
+                }
+                if !remainder.is_empty() {
+                    crate::kernels::finish_tail_cold(remainder, (t, n), tail_in_range::<T>);
+                }
+                return;
             }
             crate::kernels::map_slice_inline!(
                 values,
