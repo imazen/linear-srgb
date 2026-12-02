@@ -8,26 +8,24 @@ use archmage::NeonToken;
 use archmage::Wasm128Token;
 #[cfg(target_arch = "x86_64")]
 use archmage::X64V3Token;
-#[cfg(all(target_arch = "x86_64", feature = "v4"))]
-use archmage::X64V4Token;
 use linear_srgb::default as d;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
 pub const CHUNK: usize = 4096;
 
-macro_rules! token_suite {
+macro_rules! target_feature_suite {
     ($entry:ident, $token:ident, $module:path, $width:literal;
         [$($plain:ident),+]; $gamma_decode:ident, $gamma_encode:ident) => {
         #[archmage::arcane]
-        fn $entry(token: $token) -> String {
+        fn $entry(_token: $token) -> String {
             use $module as api;
             let mut text = String::new();
             let input = inputs();
             $(
                 let mut output = Vec::new();
                 for chunk in input.as_chunks::<$width>().0 {
-                    output.extend(api::$plain(token, *chunk).into_iter().map(bits));
+                    output.extend(api::$plain(*chunk).into_iter().map(bits));
                 }
                 record(&mut text, concat!(stringify!($module), "/", stringify!($plain)), &output);
             )+
@@ -35,8 +33,8 @@ macro_rules! token_suite {
                 let mut decoded = Vec::new();
                 let mut encoded = Vec::new();
                 for chunk in input.as_chunks::<$width>().0 {
-                    decoded.extend(api::$gamma_decode(token, *chunk, gamma).into_iter().map(bits));
-                    encoded.extend(api::$gamma_encode(token, *chunk, gamma).into_iter().map(bits));
+                    decoded.extend(api::$gamma_decode(*chunk, gamma).into_iter().map(bits));
+                    encoded.extend(api::$gamma_encode(*chunk, gamma).into_iter().map(bits));
                 }
                 record(&mut text, &format!("{}/{}/{gamma}", stringify!($module), stringify!($gamma_decode)), &decoded);
                 record(&mut text, &format!("{}/{}/{gamma}", stringify!($module), stringify!($gamma_encode)), &encoded);
@@ -47,35 +45,29 @@ macro_rules! token_suite {
 }
 
 #[cfg(target_arch = "x86_64")]
-token_suite!(tokens_x4, X64V3Token, linear_srgb::tokens::x4, 4;
+target_feature_suite!(tf_x4, X64V3Token, linear_srgb::target_features::x4, 4;
     [srgb_to_linear_v3, linear_to_srgb_v3, srgb_to_linear_extended_v3, linear_to_srgb_extended_v3,
-     tf_srgb_to_linear_v3, tf_linear_to_srgb_v3, bt709_to_linear_v3, linear_to_bt709_v3,
+     bt709_to_linear_v3, linear_to_bt709_v3,
      pq_to_linear_v3, linear_to_pq_v3, hlg_to_linear_v3, linear_to_hlg_v3];
     gamma_to_linear_v3, linear_to_gamma_v3);
 #[cfg(target_arch = "x86_64")]
-token_suite!(tokens_x8, X64V3Token, linear_srgb::tokens::x8, 8;
+target_feature_suite!(tf_x8, X64V3Token, linear_srgb::target_features::x8, 8;
     [srgb_to_linear_v3, linear_to_srgb_v3, srgb_to_linear_extended_v3, linear_to_srgb_extended_v3,
-     tf_srgb_to_linear_v3, tf_linear_to_srgb_v3, bt709_to_linear_v3, linear_to_bt709_v3,
+     bt709_to_linear_v3, linear_to_bt709_v3,
      pq_to_linear_v3, linear_to_pq_v3, hlg_to_linear_v3, linear_to_hlg_v3];
     gamma_to_linear_v3, linear_to_gamma_v3);
 #[cfg(target_arch = "aarch64")]
-token_suite!(tokens_x4, NeonToken, linear_srgb::tokens::x4, 4;
+target_feature_suite!(tf_x4, NeonToken, linear_srgb::target_features::x4, 4;
     [srgb_to_linear_neon, linear_to_srgb_neon, srgb_to_linear_extended_neon, linear_to_srgb_extended_neon,
-     tf_srgb_to_linear_neon, tf_linear_to_srgb_neon, bt709_to_linear_neon, linear_to_bt709_neon,
+     bt709_to_linear_neon, linear_to_bt709_neon,
      pq_to_linear_neon, linear_to_pq_neon, hlg_to_linear_neon, linear_to_hlg_neon];
     gamma_to_linear_neon, linear_to_gamma_neon);
 #[cfg(target_arch = "wasm32")]
-token_suite!(tokens_x4, Wasm128Token, linear_srgb::tokens::x4, 4;
+target_feature_suite!(tf_x4, Wasm128Token, linear_srgb::target_features::x4, 4;
     [srgb_to_linear_wasm128, linear_to_srgb_wasm128, srgb_to_linear_extended_wasm128, linear_to_srgb_extended_wasm128,
-     tf_srgb_to_linear_wasm128, tf_linear_to_srgb_wasm128, bt709_to_linear_wasm128, linear_to_bt709_wasm128,
+     bt709_to_linear_wasm128, linear_to_bt709_wasm128,
      pq_to_linear_wasm128, linear_to_pq_wasm128, hlg_to_linear_wasm128, linear_to_hlg_wasm128];
     gamma_to_linear_wasm128, linear_to_gamma_wasm128);
-#[cfg(all(target_arch = "x86_64", feature = "v4"))]
-token_suite!(tokens_x16, X64V4Token, linear_srgb::tokens::x16, 16;
-    [srgb_to_linear_v4, linear_to_srgb_v4,
-     tf_srgb_to_linear_v4, tf_linear_to_srgb_v4, bt709_to_linear_v4, linear_to_bt709_v4,
-     pq_to_linear_v4, linear_to_pq_v4, hlg_to_linear_v4, linear_to_hlg_v4];
-    gamma_to_linear_v4, linear_to_gamma_v4);
 
 pub fn profile() -> &'static str {
     match (std::env::consts::OS, std::env::consts::ARCH) {
@@ -264,10 +256,6 @@ pub fn capture() -> BTreeMap<&'static str, String> {
     scalar(&mut text, "default/linear_to_srgb_u16_fast", |v| {
         d::linear_to_srgb_u16_fast(v).into()
     });
-    let converter = d::SrgbConverter::new();
-    scalar(&mut text, "lut/linear_to_srgb", |v| {
-        bits(converter.linear_to_srgb(v))
-    });
     macro_rules! scalar_tf {
         ($($name:ident),+ $(,)?) => {$(
             scalar(&mut text, concat!("tf/", stringify!($name)), |v| bits(d::$name(v)));
@@ -323,18 +311,6 @@ pub fn capture() -> BTreeMap<&'static str, String> {
             true,
             |v| d::linear_to_gamma_rgba_slice(v, gamma),
         );
-        slice(
-            &mut text,
-            &format!("gamma_to_linear_premultiply/{gamma}"),
-            true,
-            |v| d::gamma_to_linear_premultiply_rgba_slice(v, gamma),
-        );
-        slice(
-            &mut text,
-            &format!("unpremultiply_linear_to_gamma/{gamma}"),
-            true,
-            |v| d::unpremultiply_linear_to_gamma_rgba_slice(v, gamma),
-        );
     }
     groups.insert("rgba.txt", text);
 
@@ -344,7 +320,7 @@ pub fn capture() -> BTreeMap<&'static str, String> {
             encode(&mut text, stringify!($name), $rgba, d::$name);
         )+};
     }
-    encoders!(false; linear_to_srgb_u8_slice, linear_to_srgb_u16_slice, linear_to_srgb_u16_slice_fast);
+    encoders!(false; linear_to_srgb_u8_slice, linear_to_srgb_u16_slice);
     encoders!(true; linear_to_srgb_u8_rgba_slice, linear_to_srgb_u16_rgba_slice,
         linear_to_srgb_u16_rgba_slice_fast, unpremultiply_linear_to_srgb_u8_rgba_slice);
     let u8_input: Vec<_> = (0..=65535).map(|i| i as u8).collect();
@@ -400,31 +376,25 @@ pub fn capture() -> BTreeMap<&'static str, String> {
     }
     groups.insert("u8_decode.txt", text);
     use archmage::SimdToken;
+    #[cfg(all(target_arch = "x86_64", feature = "v4"))]
+    archmage::X64V4Token::summon().expect("v4 verification explicitly requires AVX-512");
     let mut text = header.to_owned();
     #[cfg(target_arch = "x86_64")]
     {
         let token = archmage::X64V3Token::summon()
             .expect("the x86-64 numerical baseline requires AVX2+FMA");
-        text.push_str(&tokens_x4(token));
-        text.push_str(&tokens_x8(token));
+        text.push_str(&tf_x4(token));
+        text.push_str(&tf_x8(token));
     }
     #[cfg(target_arch = "aarch64")]
-    text.push_str(&tokens_x4(
+    text.push_str(&tf_x4(
         archmage::NeonToken::summon().expect("NEON required"),
     ));
     #[cfg(target_arch = "wasm32")]
-    text.push_str(&tokens_x4(
+    text.push_str(&tf_x4(
         archmage::Wasm128Token::summon().expect("SIMD128 required"),
     ));
-    groups.insert("tokens.txt", text);
-    #[cfg(all(target_arch = "x86_64", feature = "v4"))]
-    groups.insert(
-        "tokens-v4.txt",
-        header.to_owned()
-            + &tokens_x16(
-                archmage::X64V4Token::summon().expect("v4 capture explicitly requires AVX-512"),
-            ),
-    );
+    groups.insert("target_features.txt", text);
     groups
 }
 

@@ -37,16 +37,61 @@ def read_surface(directory: Path, target: str) -> set[str]:
     return items
 
 
+def expected_surface(target: str) -> set[str]:
+    _, tier, widths = TARGETS[target]
+    expected = set()
+    x4_ops = [
+        ("srgb_to_linear", "[f32; 4]) -> [f32; 4]"),
+        ("srgb_to_linear_slice", "&mut [f32])"),
+        ("linear_to_srgb", "[f32; 4]) -> [f32; 4]"),
+        ("linear_to_srgb_slice", "&mut [f32])"),
+        ("srgb_to_linear_extended", "[f32; 4]) -> [f32; 4]"),
+        ("linear_to_srgb_extended", "[f32; 4]) -> [f32; 4]"),
+        ("gamma_to_linear", "[f32; 4], f32) -> [f32; 4]"),
+        ("gamma_to_linear_slice", "&mut [f32], f32)"),
+        ("linear_to_gamma", "[f32; 4], f32) -> [f32; 4]"),
+        ("linear_to_gamma_slice", "&mut [f32], f32)"),
+        ("bt709_to_linear", "[f32; 4]) -> [f32; 4]"),
+        ("bt709_to_linear_slice", "&mut [f32])"),
+        ("linear_to_bt709", "[f32; 4]) -> [f32; 4]"),
+        ("linear_to_bt709_slice", "&mut [f32])"),
+        ("pq_to_linear", "[f32; 4]) -> [f32; 4]"),
+        ("pq_to_linear_slice", "&mut [f32])"),
+        ("linear_to_pq", "[f32; 4]) -> [f32; 4]"),
+        ("linear_to_pq_slice", "&mut [f32])"),
+        ("hlg_to_linear", "[f32; 4]) -> [f32; 4]"),
+        ("hlg_to_linear_slice", "&mut [f32])"),
+        ("linear_to_hlg", "[f32; 4]) -> [f32; 4]"),
+        ("linear_to_hlg_slice", "&mut [f32])"),
+    ]
+    for name, sig in x4_ops:
+        expected.add(f"pub fn target_features::x4::{name}_{tier}({sig}")
+    expected.add("pub fn target_features::x4::srgb_to_linear_extended_scalar([f32; 4]) -> [f32; 4]")
+    expected.add("pub fn target_features::x4::linear_to_srgb_extended_scalar([f32; 4]) -> [f32; 4]")
+    if "x8" in widths:
+        for name, sig in x4_ops:
+            sig8 = sig.replace("[f32; 4]", "[f32; 8]")
+            expected.add(f"pub fn target_features::x8::{name}_{tier}({sig8}")
+        expected.update({
+            f"pub fn target_features::x8::srgb_to_linear_extended_slice_{tier}(&mut [f32])",
+            f"pub fn target_features::x8::linear_to_srgb_extended_slice_{tier}(&mut [f32])",
+            f"pub fn target_features::x8::srgb_u8_to_linear_{tier}([u8; 8]) -> [f32; 8]",
+            f"pub fn target_features::x8::srgb_u8_to_linear_slice_{tier}(&[u8], &mut [f32])",
+            f"pub fn target_features::x8::linear_to_srgb_u8_{tier}([f32; 8]) -> [u8; 8]",
+            f"pub fn target_features::x8::linear_to_srgb_u8_slice_{tier}(&[f32], &mut [u8])",
+            f"pub fn target_features::x8::srgb_u16_to_linear_{tier}([u16; 8]) -> [f32; 8]",
+            "pub fn target_features::x8::srgb_u16_to_linear_scalar([u16; 8]) -> [f32; 8]",
+            f"pub fn target_features::x8::linear_to_srgb_u16_{tier}([f32; 8]) -> [u16; 8]",
+            "pub fn target_features::x8::linear_to_srgb_u16_scalar([f32; 8]) -> [u16; 8]",
+        })
+    return expected
+
+
 def check_surface(items: set[str], target: str) -> int:
     _, tier, widths = TARGETS[target]
-    legacy = {line for line in items if line.startswith(("pub fn tokens::x4::", "pub fn tokens::x8::"))}
-    assert legacy, f"{target}: no legacy x4/x8 signatures recorded"
-    expected = set()
-    for line in sorted(legacy):
-        replacement = line.replace("pub fn tokens::", "pub fn target_features::", 1)
-        replacement, count = re.subn(r"\(archmage::[^,]+, ", "(", replacement, count=1)
-        assert count == 1, f"Unrecognized legacy token signature: {line}"
-        expected.add(replacement)
+    legacy = {line for line in items if line.startswith(("pub mod tokens", "pub fn tokens::"))}
+    assert not legacy, f"{target}: retired tokens surface reappeared:\n" + "\n".join(sorted(legacy))
+    expected = expected_surface(target)
     actual = {line for line in items if line.startswith("pub fn target_features::")}
     missing, extra = expected - actual, actual - expected
     assert not missing, f"{target}: missing replacements:\n" + "\n".join(sorted(missing))

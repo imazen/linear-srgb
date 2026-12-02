@@ -33,6 +33,14 @@ The clamped single-value `default::srgb_to_linear` and
 `default::linear_to_srgb` fixture rows now use the already frozen hashes from
 their corresponding slice grids. All other rows retain their 0.6.13 hashes.
 
+In 0.7.1, retired 0.6 compatibility rows (`lut/linear_to_srgb`,
+`gamma_to_linear_premultiply/*`, `unpremultiply_linear_to_gamma/*`,
+`linear_to_srgb_u16_slice_fast`, `tokens::x16`, and `tf_srgb_*` aliases) were
+removed, and `tokens.txt` was renamed to `target_features.txt` calling
+`linear_srgb::target_features::{x4,x8}` directly. Every retained row matched
+its frozen 0.6.14 hashes bit-for-bit across `x86_64` (with and without AVX-512),
+Linux `aarch64`, `wasm32-default`, and `wasm32-precise`.
+
 ## Stored data and coverage
 
 Large output arrays are never stored. Each row records a case name, output-word
@@ -76,9 +84,9 @@ function suffixes and excluding x86-only x8/x16 APIs:
 
 | Compared with x86-64 | Regular-grid streams identical | Changed edge chunks | Changed tail streams |
 | --- | --- | --- | --- |
-| ARM64 | 99/99 | 0 | 0 |
-| Strict WASM precise-portable | 99/99 | 0 | 0 |
-| Strict WASM default | 15/99 | 80 | 52 |
+| ARM64 | 85/85 | 0 | 0 |
+| Strict WASM precise-portable | 85/85 | 0 | 0 |
+| Strict WASM default | 12/85 | 70 | 42 |
 
 The regular-grid comparison covers the first 65,536 outputs of each common
 grid stream, excluding the appended 256 edge inputs and the separate tail
