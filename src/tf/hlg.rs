@@ -20,7 +20,7 @@ pub fn hlg_to_linear(v: f32) -> f32 {
     archmage::attuned!(hlg_to_linear_scalar(v))
 }
 
-#[archmage::attune(_*_t, define(f32x4))]
+#[archmage::attune(_*_t)]
 fn hlg_to_linear_scalar(token: Token, v: f32) -> f32 {
     hlg_to_linear_with_token(token, v)
 }
@@ -42,7 +42,7 @@ pub fn linear_to_hlg(v: f32) -> f32 {
     archmage::attuned!(linear_to_hlg_scalar(v))
 }
 
-#[archmage::attune(_*_t, define(f32x4))]
+#[archmage::attune(_*_t)]
 fn linear_to_hlg_scalar(token: Token, v: f32) -> f32 {
     linear_to_hlg_with_token(token, v)
 }

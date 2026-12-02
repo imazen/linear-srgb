@@ -139,7 +139,7 @@ pub fn linear_to_srgb(linear: f32) -> f32 {
 ///
 /// **Clamps** inputs to \[0, 1\].
 #[inline]
-#[allow(dead_code)] // used by tests and alt::accuracy
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn srgb_to_linear_fast(gamma: f32) -> f32 {
     crate::rational_poly::srgb_to_linear_fast(gamma)
 }
@@ -157,7 +157,7 @@ pub fn srgb_to_linear_fast(gamma: f32) -> f32 {
 ///
 /// **Clamps** inputs to \[0, 1\].
 #[inline]
-#[allow(dead_code)] // used by tests and alt::accuracy
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn linear_to_srgb_fast(linear: f32) -> f32 {
     crate::rational_poly::linear_to_srgb_fast(linear)
 }
@@ -582,7 +582,6 @@ mod tests {
     }
 
     #[test]
-    #[allow(deprecated)]
     fn test_u8_conversion() {
         assert_eq!(srgb_u8_to_linear(0), 0.0);
         assert_eq!(linear_to_srgb_u8(0.0), 0);

@@ -14,7 +14,7 @@ pub fn bt709_to_linear(v: f32) -> f32 {
     archmage::attuned!(bt709_to_linear_scalar(v))
 }
 
-#[archmage::attune(_*_t, define(f32x4))]
+#[archmage::attune(_*_t)]
 fn bt709_to_linear_scalar(token: Token, v: f32) -> f32 {
     bt709_to_linear_with_token(token, v)
 }
@@ -41,7 +41,7 @@ pub fn linear_to_bt709(v: f32) -> f32 {
     archmage::attuned!(linear_to_bt709_scalar(v))
 }
 
-#[archmage::attune(_*_t, define(f32x4))]
+#[archmage::attune(_*_t)]
 fn linear_to_bt709_scalar(token: Token, v: f32) -> f32 {
     linear_to_bt709_with_token(token, v)
 }

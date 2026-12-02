@@ -7,20 +7,19 @@
 // Baseline target features; RUSTFLAGS overrides cleared.
 
 pub(crate) mod tf {
-    #![allow(dead_code)]
     #![allow(clippy::excessive_precision)]
-    //! Transfer function implementations for sRGB, BT.709, PQ, and HLG.
+    //! Internal transfer function implementations for BT.709, PQ, HLG, and shared
+    //! polynomial/power helpers.
     //!
-    //! This module provides scalar functions for all four transfer curves.
-    //! SIMD implementations are private. Feature-context callers use the x4/x8
-    //! array/slice replacements in [`crate::target_features`].
+    //! Public scalar and slice entry points are re-exported under
+    //! [`crate::default`] (and f64-intermediate PQ reference slices under
+    //! [`crate::precise`]); feature-context array/slice callers use
+    //! [`crate::target_features`].
     //!
     //! # Scalar functions
     //!
     //! | Function | Transfer | Method |
     //! |---|---|---|
-    //! | `srgb_to_linear` | sRGB | rational polynomial |
-    //! | `linear_to_srgb` | sRGB | rational polynomial |
     //! | `bt709_to_linear` | BT.709 | Magemath power profile |
     //! | `linear_to_bt709` | BT.709 | Magemath power profile |
     //! | `pq_to_linear` | PQ ST 2084 | rational polynomial |
@@ -32,14 +31,11 @@ pub(crate) mod tf {
     //!
     //! | TF | Max error vs f64 | Within u8? | Within u16? |
     //! |---|---|---|---|
-    //! | sRGB | ~5e-7 | Yes | Yes |
     //! | BT.709 forward | ~3e-7 | Yes | Yes |
     //! | BT.709 inverse | ~3e-5 (fast_powf) | Yes | Yes (1 LSB = 1.5e-5) |
     //! | PQ forward | ~7e-7 | Yes | Yes |
     //! | PQ inverse | ~3e-6 | Yes | Yes |
     //! | HLG | ~5e-6 | Yes | Yes |
-    #[allow(unused_imports)]
-    use num_traits::Float;
     pub(crate) mod bt709 {
         //! BT.709 transfer function (scalar + width-generic SIMD with const-generic rail ablation).
         use super::math;
@@ -73,8 +69,6 @@ pub(crate) mod tf {
             token: ::archmage::X64V3Token,
             v: f32,
         ) -> f32 {
-            #[allow(non_camel_case_types, dead_code)]
-            type f32x4 = ::magetypes::simd::generic::f32x4<::archmage::X64V3Token>;
             bt709_to_linear_with_token(token, v)
         }
         #[inline(always)]
@@ -87,8 +81,6 @@ pub(crate) mod tf {
             token: ::archmage::ScalarToken,
             v: f32,
         ) -> f32 {
-            #[allow(non_camel_case_types, dead_code)]
-            type f32x4 = ::magetypes::simd::generic::f32x4<::archmage::ScalarToken>;
             bt709_to_linear_with_token(token, v)
         }
         #[inline(always)]
@@ -141,8 +133,6 @@ pub(crate) mod tf {
             token: ::archmage::X64V3Token,
             v: f32,
         ) -> f32 {
-            #[allow(non_camel_case_types, dead_code)]
-            type f32x4 = ::magetypes::simd::generic::f32x4<::archmage::X64V3Token>;
             linear_to_bt709_with_token(token, v)
         }
         #[inline(always)]
@@ -155,8 +145,6 @@ pub(crate) mod tf {
             token: ::archmage::ScalarToken,
             v: f32,
         ) -> f32 {
-            #[allow(non_camel_case_types, dead_code)]
-            type f32x4 = ::magetypes::simd::generic::f32x4<::archmage::ScalarToken>;
             linear_to_bt709_with_token(token, v)
         }
         #[inline(always)]
@@ -503,8 +491,6 @@ pub(crate) mod tf {
             token: ::archmage::X64V3Token,
             v: f32,
         ) -> f32 {
-            #[allow(non_camel_case_types, dead_code)]
-            type f32x4 = ::magetypes::simd::generic::f32x4<::archmage::X64V3Token>;
             hlg_to_linear_with_token(token, v)
         }
         #[inline(always)]
@@ -517,8 +503,6 @@ pub(crate) mod tf {
             token: ::archmage::ScalarToken,
             v: f32,
         ) -> f32 {
-            #[allow(non_camel_case_types, dead_code)]
-            type f32x4 = ::magetypes::simd::generic::f32x4<::archmage::ScalarToken>;
             hlg_to_linear_with_token(token, v)
         }
         #[inline(always)]
@@ -565,8 +549,6 @@ pub(crate) mod tf {
             token: ::archmage::X64V3Token,
             v: f32,
         ) -> f32 {
-            #[allow(non_camel_case_types, dead_code)]
-            type f32x4 = ::magetypes::simd::generic::f32x4<::archmage::X64V3Token>;
             linear_to_hlg_with_token(token, v)
         }
         #[inline(always)]
@@ -579,8 +561,6 @@ pub(crate) mod tf {
             token: ::archmage::ScalarToken,
             v: f32,
         ) -> f32 {
-            #[allow(non_camel_case_types, dead_code)]
-            type f32x4 = ::magetypes::simd::generic::f32x4<::archmage::ScalarToken>;
             linear_to_hlg_with_token(token, v)
         }
         #[inline(always)]
@@ -1881,8 +1861,6 @@ pub(crate) mod tf {
             token: ::archmage::X64V3Token,
             v: f32,
         ) -> f32 {
-            #[allow(non_camel_case_types, dead_code)]
-            type f32x4 = ::magetypes::simd::generic::f32x4<::archmage::X64V3Token>;
             pq_to_linear_with_token(token, v)
         }
         #[inline(always)]
@@ -1895,8 +1873,6 @@ pub(crate) mod tf {
             token: ::archmage::ScalarToken,
             v: f32,
         ) -> f32 {
-            #[allow(non_camel_case_types, dead_code)]
-            type f32x4 = ::magetypes::simd::generic::f32x4<::archmage::ScalarToken>;
             pq_to_linear_with_token(token, v)
         }
         #[inline(always)]
@@ -1955,8 +1931,6 @@ pub(crate) mod tf {
             token: ::archmage::X64V3Token,
             v: f32,
         ) -> f32 {
-            #[allow(non_camel_case_types, dead_code)]
-            type f32x4 = ::magetypes::simd::generic::f32x4<::archmage::X64V3Token>;
             linear_to_pq_with_token(token, v)
         }
         #[inline(always)]
@@ -1969,8 +1943,6 @@ pub(crate) mod tf {
             token: ::archmage::ScalarToken,
             v: f32,
         ) -> f32 {
-            #[allow(non_camel_case_types, dead_code)]
-            type f32x4 = ::magetypes::simd::generic::f32x4<::archmage::ScalarToken>;
             linear_to_pq_with_token(token, v)
         }
         #[inline(always)]

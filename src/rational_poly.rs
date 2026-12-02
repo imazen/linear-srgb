@@ -1,7 +1,7 @@
 //! Rational polynomial sRGB transfer function approximation.
 //!
-//! Single source of truth for all polynomial constants used across scalar,
-//! SIMD, magetypes rites (x4/x8/x16), and mage implementations.
+//! Single source of truth for all polynomial constants used across scalar
+//! and SIMD (x4/x8/x16) implementations.
 //!
 //! Evaluates P(x)/Q(x) with Horner multiply-adds and one division per direction.
 //!

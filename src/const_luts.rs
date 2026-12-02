@@ -18,7 +18,7 @@ const fn decode_f32<const N: usize>(bytes: &[u8]) -> [f32; N] {
     result
 }
 
-// LinearTable8: sRGB u8 → linear f32 (256 entries, 1 KB)
+// sRGB u8 → linear f32 (256 entries, 1 KB)
 static LINEAR_TABLE_8: [f32; 256] = decode_f32(include_bytes!("data/linear_table_8.bin"));
 
 // LinearToSrgbU8: linear (12-bit index) → sRGB u8 (4096 entries, 4 KB)

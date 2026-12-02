@@ -90,7 +90,9 @@ pub(crate) trait SimdF32<const N: usize>:
     fn recip_approx(self) -> Self;
     fn min_val(self, rhs: Self) -> Self;
     fn min_fast(self, rhs: Self) -> Self;
+    #[cfg(feature = "transfer")]
     fn max_fast(self, rhs: Self) -> Self;
+    #[cfg(feature = "transfer")]
     fn max_non_nan_rhs(self, rhs: Self) -> Self;
     /// Clamp `<= 0.0` and `NaN` to `+0.0`.
     ///
@@ -102,6 +104,7 @@ pub(crate) trait SimdF32<const N: usize>:
     fn simd_le(self, rhs: Self) -> Self;
     fn simd_gt(self, rhs: Self) -> Self;
     fn simd_ge(self, rhs: Self) -> Self;
+    #[cfg(feature = "transfer")]
     fn simd_eq(self, rhs: Self) -> Self;
     fn simd_ne(self, rhs: Self) -> Self;
     fn blend(mask: Self, if_true: Self, if_false: Self) -> Self;
@@ -118,9 +121,11 @@ pub(crate) trait SimdF32<const N: usize>:
 /// Extension of [`SimdF32`] for mask reductions, integer conversions, and
 /// `magemath::SimdMath` operations (requires `F32xNConvert`).
 pub(crate) trait SimdF32Mask<const N: usize>: SimdF32<N> + magemath::SimdMath {
+    #[cfg(feature = "transfer")]
     fn all_true(self) -> bool;
     fn any_true(self) -> bool;
     fn to_u16_trunc(self) -> [u16; N];
+    #[cfg(feature = "std")]
     fn to_i32_trunc(self) -> [i32; N];
     fn to_i32_trunc_masked_12(self) -> [i32; N];
 }
@@ -187,10 +192,12 @@ macro_rules! impl_simd_f32 {
             fn min_fast(self, rhs: Self) -> Self {
                 $vector::min_fast(self, rhs)
             }
+            #[cfg(feature = "transfer")]
             #[inline(always)]
             fn max_fast(self, rhs: Self) -> Self {
                 $vector::max_fast(self, rhs)
             }
+            #[cfg(feature = "transfer")]
             #[inline(always)]
             fn max_non_nan_rhs(self, rhs: Self) -> Self {
                 if cfg!(target_arch = "aarch64") {
@@ -230,6 +237,7 @@ macro_rules! impl_simd_f32 {
             fn simd_ge(self, rhs: Self) -> Self {
                 $vector::simd_ge(self, rhs)
             }
+            #[cfg(feature = "transfer")]
             #[inline(always)]
             fn simd_eq(self, rhs: Self) -> Self {
                 $vector::simd_eq(self, rhs)
@@ -287,6 +295,7 @@ macro_rules! impl_simd_f32 {
         }
 
         impl<T: $convert> SimdF32Mask<$lanes> for $vector<T> {
+            #[cfg(feature = "transfer")]
             #[inline(always)]
             fn all_true(self) -> bool {
                 self.bitcast_to_i32().all_true()
@@ -303,6 +312,7 @@ macro_rules! impl_simd_f32 {
                     .bits();
                 self.to_u16_with::<TRUNC>()
             }
+            #[cfg(feature = "std")]
             #[inline(always)]
             fn to_i32_trunc(self) -> [i32; $lanes] {
                 const TRUNC: u32 = magetypes::numerics::IntConvert::new()

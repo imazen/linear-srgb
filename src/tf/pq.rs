@@ -15,7 +15,7 @@ pub fn pq_to_linear(v: f32) -> f32 {
     archmage::attuned!(pq_to_linear_scalar(v))
 }
 
-#[archmage::attune(_*_t, define(f32x4))]
+#[archmage::attune(_*_t)]
 fn pq_to_linear_scalar(token: Token, v: f32) -> f32 {
     pq_to_linear_with_token(token, v)
 }
@@ -43,7 +43,7 @@ pub fn linear_to_pq(v: f32) -> f32 {
     archmage::attuned!(linear_to_pq_scalar(v))
 }
 
-#[archmage::attune(_*_t, define(f32x4))]
+#[archmage::attune(_*_t)]
 fn linear_to_pq_scalar(token: Token, v: f32) -> f32 {
     linear_to_pq_with_token(token, v)
 }

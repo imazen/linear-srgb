@@ -1,17 +1,16 @@
-#![allow(dead_code)]
 #![allow(clippy::excessive_precision)]
-//! Transfer function implementations for sRGB, BT.709, PQ, and HLG.
+//! Internal transfer function implementations for BT.709, PQ, HLG, and shared
+//! polynomial/power helpers.
 //!
-//! This module provides scalar functions for all four transfer curves.
-//! SIMD implementations are private. Feature-context callers use the x4/x8
-//! array/slice replacements in [`crate::target_features`].
+//! Public scalar and slice entry points are re-exported under
+//! [`crate::default`] (and f64-intermediate PQ reference slices under
+//! [`crate::precise`]); feature-context array/slice callers use
+//! [`crate::target_features`].
 //!
 //! # Scalar functions
 //!
 //! | Function | Transfer | Method |
 //! |---|---|---|
-//! | `srgb_to_linear` | sRGB | rational polynomial |
-//! | `linear_to_srgb` | sRGB | rational polynomial |
 //! | `bt709_to_linear` | BT.709 | Magemath power profile |
 //! | `linear_to_bt709` | BT.709 | Magemath power profile |
 //! | `pq_to_linear` | PQ ST 2084 | rational polynomial |
@@ -23,19 +22,15 @@
 //!
 //! | TF | Max error vs f64 | Within u8? | Within u16? |
 //! |---|---|---|---|
-//! | sRGB | ~5e-7 | Yes | Yes |
 //! | BT.709 forward | ~3e-7 | Yes | Yes |
 //! | BT.709 inverse | ~3e-5 (fast_powf) | Yes | Yes (1 LSB = 1.5e-5) |
 //! | PQ forward | ~7e-7 | Yes | Yes |
 //! | PQ inverse | ~3e-6 | Yes | Yes |
 //! | HLG | ~5e-6 | Yes | Yes |
 
-#[allow(unused_imports)]
-use num_traits::Float; // provides powf/sqrt via libm in no_std
-
-// Submodules with implementations. sRGB + polynomial are always compiled
-// (the extended-range sRGB slice path in simd.rs is NOT gated on `transfer`
-// and depends on these); bt709/pq/hlg are opt-in via the `transfer` feature.
+// Submodules with implementations. `math` and `polynomial` are always compiled
+// (clamped/extended sRGB and custom gamma depend on them); `bt709`/`pq`/`hlg`
+// are opt-in via the `transfer` feature.
 #[cfg(feature = "transfer")]
 pub(crate) mod bt709;
 #[cfg(feature = "transfer")]

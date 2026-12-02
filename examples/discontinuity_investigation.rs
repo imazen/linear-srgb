@@ -291,23 +291,11 @@ fn main() {
     );
     println!(
         "  {:40} {:>15} {:>15}",
-        "tokens::x8 (SIMD rational poly)", "IEC 0.04045", "(no powf)"
+        "target_features::x8 (SIMD rational poly)", "moxcms C0", "(no powf)"
     );
     println!(
         "  {:40} {:>15} {:>15}",
-        "tokens::x4 (SIMD rational poly)", "IEC 0.04045", "(no powf)"
-    );
-    println!(
-        "  {:40} {:>15} {:>15}",
-        "tokens::x16 (SIMD rational poly)", "IEC 0.04045", "(no powf)"
-    );
-    println!(
-        "  {:40} {:>15} {:>15}",
-        "tf::srgb (TF module scalar)", "IEC 0.04045", "(no powf)"
-    );
-    println!(
-        "  {:40} {:>15} {:>15}",
-        "tf::srgb SIMD rites", "IEC 0.04045", "(no powf)"
+        "target_features::x4 (SIMD rational poly)", "moxcms C0", "(no powf)"
     );
     println!(
         "  {:40} {:>15} {:>15}",

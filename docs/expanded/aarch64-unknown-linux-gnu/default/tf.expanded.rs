@@ -7,20 +7,19 @@
 // Baseline target features; RUSTFLAGS overrides cleared.
 
 pub(crate) mod tf {
-    #![allow(dead_code)]
     #![allow(clippy::excessive_precision)]
-    //! Transfer function implementations for sRGB, BT.709, PQ, and HLG.
+    //! Internal transfer function implementations for BT.709, PQ, HLG, and shared
+    //! polynomial/power helpers.
     //!
-    //! This module provides scalar functions for all four transfer curves.
-    //! SIMD implementations are private. Feature-context callers use the x4/x8
-    //! array/slice replacements in [`crate::target_features`].
+    //! Public scalar and slice entry points are re-exported under
+    //! [`crate::default`] (and f64-intermediate PQ reference slices under
+    //! [`crate::precise`]); feature-context array/slice callers use
+    //! [`crate::target_features`].
     //!
     //! # Scalar functions
     //!
     //! | Function | Transfer | Method |
     //! |---|---|---|
-    //! | `srgb_to_linear` | sRGB | rational polynomial |
-    //! | `linear_to_srgb` | sRGB | rational polynomial |
     //! | `bt709_to_linear` | BT.709 | Magemath power profile |
     //! | `linear_to_bt709` | BT.709 | Magemath power profile |
     //! | `pq_to_linear` | PQ ST 2084 | rational polynomial |
@@ -32,14 +31,11 @@ pub(crate) mod tf {
     //!
     //! | TF | Max error vs f64 | Within u8? | Within u16? |
     //! |---|---|---|---|
-    //! | sRGB | ~5e-7 | Yes | Yes |
     //! | BT.709 forward | ~3e-7 | Yes | Yes |
     //! | BT.709 inverse | ~3e-5 (fast_powf) | Yes | Yes (1 LSB = 1.5e-5) |
     //! | PQ forward | ~7e-7 | Yes | Yes |
     //! | PQ inverse | ~3e-6 | Yes | Yes |
     //! | HLG | ~5e-6 | Yes | Yes |
-    #[allow(unused_imports)]
-    use num_traits::Float;
     pub(crate) mod math {
         //! Transfer profiles, const-generic rail ablation, and exceptional-lane fallbacks.
         use super::polynomial::SimdF32Mask;
@@ -316,8 +312,6 @@ pub(crate) mod tf {
             fn recip_approx(self) -> Self;
             fn min_val(self, rhs: Self) -> Self;
             fn min_fast(self, rhs: Self) -> Self;
-            fn max_fast(self, rhs: Self) -> Self;
-            fn max_non_nan_rhs(self, rhs: Self) -> Self;
             /// Clamp `<= 0.0` and `NaN` to `+0.0`.
             ///
             /// x86 and WASM select the non-NaN right operand directly; NEON uses an
@@ -327,7 +321,6 @@ pub(crate) mod tf {
             fn simd_le(self, rhs: Self) -> Self;
             fn simd_gt(self, rhs: Self) -> Self;
             fn simd_ge(self, rhs: Self) -> Self;
-            fn simd_eq(self, rhs: Self) -> Self;
             fn simd_ne(self, rhs: Self) -> Self;
             fn blend(mask: Self, if_true: Self, if_false: Self) -> Self;
             /// Multiply-add with the crate's rounding policy: fused on native and
@@ -341,7 +334,6 @@ pub(crate) mod tf {
         /// Extension of [`SimdF32`] for mask reductions, integer conversions, and
         /// `magemath::SimdMath` operations (requires `F32xNConvert`).
         pub(crate) trait SimdF32Mask<const N: usize>: SimdF32<N> + magemath::SimdMath {
-            fn all_true(self) -> bool;
             fn any_true(self) -> bool;
             fn to_u16_trunc(self) -> [u16; N];
             fn to_i32_trunc(self) -> [i32; N];
@@ -409,21 +401,6 @@ pub(crate) mod tf {
                 f32x4::min_fast(self, rhs)
             }
             #[inline(always)]
-            fn max_fast(self, rhs: Self) -> Self {
-                f32x4::max_fast(self, rhs)
-            }
-            #[inline(always)]
-            fn max_non_nan_rhs(self, rhs: Self) -> Self {
-                if true {
-                    Self::blend(self.simd_gt(rhs), self, rhs)
-                } else {
-                    const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                        .non_nan_rhs()
-                        .bits();
-                    self.max_with::<NON_NAN_RHS>(rhs)
-                }
-            }
-            #[inline(always)]
             fn floor_zero(self) -> Self {
                 let zero = Self::zero_t(self.token());
                 if true {
@@ -450,10 +427,6 @@ pub(crate) mod tf {
             #[inline(always)]
             fn simd_ge(self, rhs: Self) -> Self {
                 f32x4::simd_ge(self, rhs)
-            }
-            #[inline(always)]
-            fn simd_eq(self, rhs: Self) -> Self {
-                f32x4::simd_eq(self, rhs)
             }
             #[inline(always)]
             fn simd_ne(self, rhs: Self) -> Self {
@@ -490,10 +463,6 @@ pub(crate) mod tf {
             }
         }
         impl<T: F32x4Convert> SimdF32Mask<4> for f32x4<T> {
-            #[inline(always)]
-            fn all_true(self) -> bool {
-                self.bitcast_to_i32().all_true()
-            }
             #[inline(always)]
             fn any_true(self) -> bool {
                 self.bitcast_to_i32().any_true()
@@ -586,21 +555,6 @@ pub(crate) mod tf {
                 f32x8::min_fast(self, rhs)
             }
             #[inline(always)]
-            fn max_fast(self, rhs: Self) -> Self {
-                f32x8::max_fast(self, rhs)
-            }
-            #[inline(always)]
-            fn max_non_nan_rhs(self, rhs: Self) -> Self {
-                if true {
-                    Self::blend(self.simd_gt(rhs), self, rhs)
-                } else {
-                    const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                        .non_nan_rhs()
-                        .bits();
-                    self.max_with::<NON_NAN_RHS>(rhs)
-                }
-            }
-            #[inline(always)]
             fn floor_zero(self) -> Self {
                 let zero = Self::zero_t(self.token());
                 if true {
@@ -627,10 +581,6 @@ pub(crate) mod tf {
             #[inline(always)]
             fn simd_ge(self, rhs: Self) -> Self {
                 f32x8::simd_ge(self, rhs)
-            }
-            #[inline(always)]
-            fn simd_eq(self, rhs: Self) -> Self {
-                f32x8::simd_eq(self, rhs)
             }
             #[inline(always)]
             fn simd_ne(self, rhs: Self) -> Self {
@@ -667,10 +617,6 @@ pub(crate) mod tf {
             }
         }
         impl<T: F32x8Convert> SimdF32Mask<8> for f32x8<T> {
-            #[inline(always)]
-            fn all_true(self) -> bool {
-                self.bitcast_to_i32().all_true()
-            }
             #[inline(always)]
             fn any_true(self) -> bool {
                 self.bitcast_to_i32().any_true()
@@ -763,21 +709,6 @@ pub(crate) mod tf {
                 f32x16::min_fast(self, rhs)
             }
             #[inline(always)]
-            fn max_fast(self, rhs: Self) -> Self {
-                f32x16::max_fast(self, rhs)
-            }
-            #[inline(always)]
-            fn max_non_nan_rhs(self, rhs: Self) -> Self {
-                if true {
-                    Self::blend(self.simd_gt(rhs), self, rhs)
-                } else {
-                    const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                        .non_nan_rhs()
-                        .bits();
-                    self.max_with::<NON_NAN_RHS>(rhs)
-                }
-            }
-            #[inline(always)]
             fn floor_zero(self) -> Self {
                 let zero = Self::zero_t(self.token());
                 if true {
@@ -804,10 +735,6 @@ pub(crate) mod tf {
             #[inline(always)]
             fn simd_ge(self, rhs: Self) -> Self {
                 f32x16::simd_ge(self, rhs)
-            }
-            #[inline(always)]
-            fn simd_eq(self, rhs: Self) -> Self {
-                f32x16::simd_eq(self, rhs)
             }
             #[inline(always)]
             fn simd_ne(self, rhs: Self) -> Self {
@@ -844,10 +771,6 @@ pub(crate) mod tf {
             }
         }
         impl<T: F32x16Convert> SimdF32Mask<16> for f32x16<T> {
-            #[inline(always)]
-            fn all_true(self) -> bool {
-                self.bitcast_to_i32().all_true()
-            }
             #[inline(always)]
             fn any_true(self) -> bool {
                 self.bitcast_to_i32().any_true()

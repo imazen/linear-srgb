@@ -73,7 +73,7 @@ archmage = { version = "0.9.33", features = ["testable_dispatch"] }
 default = ["std", "avx512"]
 # Enable std library (required for runtime SIMD dispatch)
 std = ["num-traits/std", "archmage/std", "magetypes/std", "magemath/std"]
-# AVX-512 support (V4/V4x tiers for incant! dispatch and rites)
+# Enable internal AVX-512 (16-lane) dispatch paths on x86-64
 avx512 = ["archmage/avx512", "magetypes/avx512", "magemath/avx512"]
 # Request single-rounding arithmetic on WASM, matching the native fused policy.
 # Magetypes probes relaxed-SIMD engines for fusion and otherwise fuses in software.
