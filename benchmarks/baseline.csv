@@ -1,0 +1,17 @@
+date,cpu,tier,features,operation,input_min,input_max,samples,source,run,mean_ms
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,pq_to_linear_slice,0.025,0.975,2097152,c103c1ce,1,0.8936
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,pq_to_linear_slice,0.025,0.975,2097152,2782cc6a,1,1.1680
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,pq_to_linear_slice,0.0005,0.015,2097152,c103c1ce,1,5.9
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,pq_to_linear_slice,0.0005,0.015,2097152,2782cc6a,1,135.9
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,linear_to_pq_slice,0.025,0.975,2097152,c103c1ce,1,1.6
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,linear_to_pq_slice,0.025,0.975,2097152,2782cc6a,1,1.7
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,linear_to_pq_slice,1e-12,9e-8,2097152,c103c1ce,1,6.9
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,linear_to_pq_slice,1e-12,9e-8,2097152,2782cc6a,1,137.2
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,pq_to_linear_slice,0.025,0.975,2097152,c103c1ce,2,0.9050
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,pq_to_linear_slice,0.025,0.975,2097152,2782cc6a,2,1.1126
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,pq_to_linear_slice,0.0005,0.015,2097152,c103c1ce,2,7.1
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,pq_to_linear_slice,0.0005,0.015,2097152,2782cc6a,2,137.3
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,linear_to_pq_slice,0.025,0.975,2097152,c103c1ce,2,1.6
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,linear_to_pq_slice,0.025,0.975,2097152,2782cc6a,2,1.9
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,linear_to_pq_slice,1e-12,9e-8,2097152,c103c1ce,2,7.7
+2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,linear_to_pq_slice,1e-12,9e-8,2097152,2782cc6a,2,138.4

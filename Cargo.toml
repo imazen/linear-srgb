@@ -11,6 +11,7 @@ readme = "README.crates.md"
 keywords = ["color", "srgb", "linear", "gamma", "conversion"]
 categories = ["graphics", "multimedia::images", "no-std"]
 exclude = [
+    "AGENTS.md",
     "CLAUDE.md",
     "CONTEXT-HANDOFF.md",
     "FEEDBACK.md",
@@ -30,30 +31,36 @@ exclude = [
     "scripts/",
     "tools/",
     "goldens/",
+    "expand/",
     # Committed benchmark result docs — historical, not needed by consumers
     "benchmarks/",
     # Root scratch/historical performance notes
     "perf.md",
     # Dev-only reference notes
     "docs/",
-    # Test suite — not needed in the published package
+    # Developer targets are available in the source repository.
+    "apidoc/",
+    "benches/",
+    "examples/",
+    "tango/",
     "tests/",
     # Root .gitignore — not needed by consumers
     ".gitignore",
 ]
-# NOTE: benches/ is intentionally NOT excluded. The three benches below are
-# `harness = false` (zenbench/criterion-compat), so they MUST be declared as
-# explicit `[[bench]]` targets — and a declared target whose source file is
-# excluded makes `cargo package` verification fail. Benches are small (~76 KB).
-
 [package.metadata.docs.rs]
 all-features = true
 
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(linear_srgb_bench_internal)'] }
+
 [dependencies]
 num-traits = { version = "0.2.19", default-features = false, features = ["libm"] }
-bytemuck = "1.25.2"
+magemath = { version = "0.1.0", default-features = false, features = ["w512"] }
 archmage = { version = "0.9.33", default-features = false, features = ["macros"] }
 magetypes = { version = "0.9.33", default-features = false, features = ["w512"] }
+
+[dev-dependencies]
+bytemuck = "1.25.2"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 zenbench = { version = "0.1.11", features = ["criterion-compat"] }
@@ -65,11 +72,12 @@ archmage = { version = "0.9.33", features = ["testable_dispatch"] }
 [features]
 default = ["std", "avx512"]
 # Enable std library (required for runtime SIMD dispatch)
-std = ["num-traits/std", "archmage/std", "magetypes/std"]
+std = ["num-traits/std", "archmage/std", "magetypes/std", "magemath/std"]
 # AVX-512 support (V4/V4x tiers for incant! dispatch and rites)
-avx512 = ["archmage/avx512", "magetypes/avx512"]
-# Same bits as native tiers on WASM builds without relaxed-simd or on engines that round relaxed
-# madd twice, using software FMA: up to about 18x slower there. No effect on native targets.
+avx512 = ["archmage/avx512", "magetypes/avx512", "magemath/avx512"]
+# Request single-rounding arithmetic on WASM, matching the native fused policy.
+# Magetypes probes relaxed-SIMD engines for fusion and otherwise fuses in software.
+# This does not enable the relaxed-simd target feature. Native is already fused.
 precise-portable = []
 # Include alternative/experimental implementations for benchmarking
 alt = []
@@ -96,6 +104,10 @@ required-features = ["std"]
 name = "asm-stub"
 required-features = ["std", "transfer"]
 
+[[example]]
+name = "downstream_codegen"
+required-features = ["std", "transfer"]
+
 [[test]]
 name = "tier_parity"
 required-features = ["transfer"]
@@ -110,6 +122,11 @@ harness = false
 
 [[bench]]
 name = "tf_bench"
+harness = false
+required-features = ["transfer"]
+
+[[bench]]
+name = "downstream_exercised"
 harness = false
 required-features = ["transfer"]
 

@@ -5,8 +5,15 @@ files. These are **internal** A/B benchmarks: every contender is one of
 linear-srgb's own conversion strategies, plus an in-file imageflow-style
 reference baseline. No third-party crate is timed, so there are no external
 competitor versions to pin — the only dev-dependency is the
-[zenbench](https://github.com/imazen/zenbench) harness (`0.1.2`, via its
+[zenbench](https://github.com/imazen/zenbench) harness (`0.1.11`, via its
 `criterion-compat` API).
+
+[`baseline.csv`](baseline.csv) records the 0.6.13 PQ review on Zen 4.
+Both runs used Rust 1.99.1, Archmage and Magetypes 0.9.33, and
+Magemath 0.1.1 for the candidate. Each arm timed the in-place conversion
+of 2,097,152 samples with a 997-value repeating ramp in the listed interval.
+The input copy was outside the timed region. These paired measurements
+ran for 30 rounds on each of two cores and showed scheduling variability.
 
 ## What is compared
 
