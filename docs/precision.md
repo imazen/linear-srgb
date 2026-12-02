@@ -23,12 +23,14 @@ See the [encode experiments](../benchmarks/u8_encode_2026-11-05.md).
 | u8 / u16 decode→encode | 0 / 256 and 0 / 65,536 differences | Round-trip property only |
 | 8/10/12/14-bit codes through canonical u16 and linear | Every code returns | Does not test values between codes |
 
-`precise` calls platform `powf`; it does not promise correctly rounded math
-or portable libm bits. Scalar `default` f32 conversion evaluates its
-polynomial with f64 intermediates; slice kernels use f32 fused evaluation.
-These are distinct precision contracts. Generic `lut` tables/interpolation
-add index/interpolation error. `*_u16_fast` explicitly permits one-code
-round-trip error from its sqrt-indexed table.
+Clamped `default` f32 scalar and slice conversions evaluate the same f32
+polynomial and agree under the same fusion policy. The clamped `precise`
+functions use platform `powf` and can differ across libm implementations.
+Extended `precise` f32 sRGB uses the same portable power as the extended
+slice functions above magnitude 8 on decode or 64 on encode. Generic
+`lut` tables and interpolation add index and interpolation error.
+`*_u16_fast` explicitly permits one-code round-trip error from its
+sqrt-indexed table.
 
 ## Row and tier fixes
 

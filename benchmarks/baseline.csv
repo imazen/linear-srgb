@@ -15,3 +15,39 @@ date,cpu,tier,features,operation,input_min,input_max,samples,source,run,mean_ms
 2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,linear_to_pq_slice,0.025,0.975,2097152,2782cc6a,2,1.9
 2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,linear_to_pq_slice,1e-12,9e-8,2097152,c103c1ce,2,7.7
 2026-12-01,Ryzen 9 7900X,AVX2,std+transfer,linear_to_pq_slice,1e-12,9e-8,2097152,2782cc6a,2,138.4
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,precise_srgb_to_linear_extended,-256,256,16384,0.6.13,1,0.06198785
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,precise_srgb_to_linear_extended,-256,256,16384,753830ca,1,0.07357498
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,precise_linear_to_srgb_extended,-2048,2048,16384,0.6.13,1,0.08680862
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,precise_linear_to_srgb_extended,-2048,2048,16384,753830ca,1,0.07042186
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,srgb_to_linear,0,1,16384,0.6.13,1,0.02634381
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,srgb_to_linear,0,1,16384,753830ca,1,0.02643329
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,srgb_to_linear_rgba_slice,0,1,60,0.6.13,1,0.00020272
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,srgb_to_linear_rgba_slice,0,1,60,753830ca,1,0.00004105
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,srgb_to_linear_extended_slice,-1.501,256,16384,0.6.13,1,0.01429504
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,srgb_to_linear_extended_slice,-1.501,256,16384,753830ca,1,0.01351662
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,linear_to_srgb_extended_slice,-1.501,2048,16384,0.6.13,1,0.01430148
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,linear_to_srgb_extended_slice,-1.501,2048,16384,753830ca,1,0.01785171
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,pq_to_linear_slice,0.00075,0.9,16384,0.6.13,1,0.12254163
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,pq_to_linear_slice,0.00075,0.9,16384,753830ca,1,0.02781189
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,linear_to_pq_slice,1e-8,0.95,16384,0.6.13,1,0.13261008
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,linear_to_pq_slice,1e-8,0.95,16384,753830ca,1,0.02840832
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,gamma_to_linear_slice_gamma22,0,1,16384,0.6.13,1,0.02124129
+2026-12-02,Ryzen 9 7900X,AVX2,std+transfer,gamma_to_linear_slice_gamma22,0,1,16384,753830ca,1,0.01433198
+2026-12-02,Apple M6,NEON,std+transfer,precise_srgb_to_linear_extended,-256,256,16384,0.6.13,1,0.03571309
+2026-12-02,Apple M6,NEON,std+transfer,precise_srgb_to_linear_extended,-256,256,16384,753830ca,1,0.03401146
+2026-12-02,Apple M6,NEON,std+transfer,precise_linear_to_srgb_extended,-2048,2048,16384,0.6.13,1,0.03458336
+2026-12-02,Apple M6,NEON,std+transfer,precise_linear_to_srgb_extended,-2048,2048,16384,753830ca,1,0.03193112
+2026-12-02,Apple M6,NEON,std+transfer,srgb_to_linear,0,1,16384,0.6.13,1,0.01962270
+2026-12-02,Apple M6,NEON,std+transfer,srgb_to_linear,0,1,16384,753830ca,1,0.00448199
+2026-12-02,Apple M6,NEON,std+transfer,srgb_to_linear_rgba_slice,0,1,60,0.6.13,1,0.00002931
+2026-12-02,Apple M6,NEON,std+transfer,srgb_to_linear_rgba_slice,0,1,60,753830ca,1,0.00002936
+2026-12-02,Apple M6,NEON,std+transfer,srgb_to_linear_extended_slice,-1.501,256,16384,0.6.13,1,0.00503957
+2026-12-02,Apple M6,NEON,std+transfer,srgb_to_linear_extended_slice,-1.501,256,16384,753830ca,1,0.00502646
+2026-12-02,Apple M6,NEON,std+transfer,linear_to_srgb_extended_slice,-1.501,2048,16384,0.6.13,1,0.00527183
+2026-12-02,Apple M6,NEON,std+transfer,linear_to_srgb_extended_slice,-1.501,2048,16384,753830ca,1,0.00535636
+2026-12-02,Apple M6,NEON,std+transfer,pq_to_linear_slice,0.00075,0.9,16384,0.6.13,1,0.01597619
+2026-12-02,Apple M6,NEON,std+transfer,pq_to_linear_slice,0.00075,0.9,16384,753830ca,1,0.01459748
+2026-12-02,Apple M6,NEON,std+transfer,linear_to_pq_slice,1e-8,0.95,16384,0.6.13,1,0.01641524
+2026-12-02,Apple M6,NEON,std+transfer,linear_to_pq_slice,1e-8,0.95,16384,753830ca,1,0.01539496
+2026-12-02,Apple M6,NEON,std+transfer,gamma_to_linear_slice_gamma22,0,1,16384,0.6.13,1,0.01206968
+2026-12-02,Apple M6,NEON,std+transfer,gamma_to_linear_slice_gamma22,0,1,16384,753830ca,1,0.01207349

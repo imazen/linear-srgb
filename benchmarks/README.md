@@ -15,6 +15,58 @@ of 2,097,152 samples with a 997-value repeating ramp in the listed interval.
 The input copy was outside the timed region. These paired measurements
 ran for 30 rounds on each of two cores and showed scheduling variability.
 
+## 0.6.14 release comparison
+
+On December 2, 2026, Zenbench 0.1.11 interleaved the published 0.6.13 crate and
+candidate [`753830ca`](https://github.com/imazen/linear-srgb/commit/753830ca4b8a30e518785328a1fd7896f4c829c4).
+Both used Rust 1.99.1 (`58cf8f9c3`), Archmage and Magetypes 0.9.33, and
+Magemath 0.1.1. The harness times public entry points with `std,transfer` and
+excludes the input copy. Each row contains 16,384 f32 samples except the
+15-pixel RGBA case. Sparse sRGB rows send 1 in 256 samples past the fit.
+Mixed PQ rows send 1 in 32 samples through the near-black formula.
+
+Linux (Ubuntu 26.04.1, 29 GiB) ran AVX2 on one pinned Ryzen 9 7900X logical
+CPU for 30–45 rounds. macOS 27.2 (16 GiB) ran NEON for 30 rounds with the OS
+selecting placement. Neither build set `target-cpu`. The table shows median
+wall time in microseconds per row. [`baseline.csv`](baseline.csv) records mean
+wall time in milliseconds. Some Ryzen means include scheduling outliers.
+
+| Conversion | Ryzen 7900X, µs before → after | Apple M6, µs before → after |
+| --- | ---: | ---: |
+| Clamped scalar decode | 26.26 → 22.11 | 19.66 → 4.49 |
+| Clamped RGBA decode, 15 pixels | 0.202 → 0.041 | 0.029 → 0.029 |
+| Extended slice decode, sparse | 12.40 → 13.46 | 5.10 → 5.10 |
+| Extended slice encode, sparse | 14.25 → 15.48 | 5.31 → 5.42 |
+| Extended `precise` decode, all out of fit | 60.89 → 70.39 | 35.78 → 34.15 |
+| Extended `precise` encode, all out of fit | 79.85 → 65.25 | 34.58 → 32.02 |
+| PQ decode, mixed | 113.45 → 27.51 | 15.85 → 14.51 |
+| PQ encode, mixed | 120.64 → 28.27 | 16.29 → 15.27 |
+| Gamma 2.2 decode | 16.93 → 11.80 | 12.21 → 12.20 |
+
+To reproduce from the release checkout, put
+[`release_0_6_14.rs`](../tools/precision-review/release_0_6_14.rs) in
+`src/main.rs` in a separate Cargo package. Use this manifest with `after` set
+to the release checkout.
+
+```toml
+[package]
+name = "linear-srgb-release-bench"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+before = { package = "linear-srgb", version = "=0.6.13", default-features = false, features = ["std", "transfer"] }
+after = { package = "linear-srgb", path = "/path/to/linear-srgb", default-features = false, features = ["std", "transfer"] }
+archmage = "=0.9.33"
+magetypes = "=0.9.33"
+magemath = "=0.1.1"
+zenbench = { version = "=0.1.11", features = ["cpu-time"] }
+```
+
+Run `cargo +1.99.1 run --release -- --rounds=45 --format=csv`. Pin the
+process to one logical CPU on Linux. Add `--cpu-policy=unrestricted` on
+macOS, where Zenbench cannot enforce placement.
+
 ## Extended sRGB before and after
 
 December 2, 2026. The before revision (`f8767ea`) uses the platform `powf`

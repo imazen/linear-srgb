@@ -3,7 +3,7 @@
 // Target: aarch64-unknown-linux-gnu; preset: default; module: kernels
 // Library features: avx512, default, std
 // Providers: archmage 0.9.33, archmage-macros 0.9.33, magetypes 0.9.33, magemath 0.1.1
-// Resolution lock SHA-256: 50a4ebd8cabb038e757d790138cfd36fa058f4f3b18dbaa9d68acd5076bccbb3
+// Resolution lock SHA-256: 1918cb636bf5fe907bd6b23c95913d50647b51b98e813a8870d55a981de8a1e7
 // Baseline target features; RUSTFLAGS overrides cleared.
 
 #[allow(deprecated)]
@@ -13,8 +13,8 @@ mod kernels {
         //! Shared sRGB and custom-gamma kernels parameterized by `const` rail flags.
         //! Public adapters own no math.
         use crate::rational_poly::{
-            LINEAR_SCALE, LINEAR_THRESHOLD, SRGB_THRESHOLD as SRGB_LINEAR_THRESHOLD,
-            TWELVE_92,
+            EXT_L2S_MAX, EXT_S2L_MAX, LINEAR_SCALE, LINEAR_THRESHOLD,
+            SRGB_THRESHOLD as SRGB_LINEAR_THRESHOLD, TWELVE_92,
         };
         use crate::tf::polynomial::Mla;
         use magetypes::{scalar::F32ScalarBackend, simd::{backends::*, generic::*}};
@@ -62,7 +62,7 @@ mod kernels {
             const N: usize,
             const DECODE: bool,
         >(token: T, source: [f32; N], mut result: [f32; N]) -> [f32; N] {
-            let fit = if DECODE { 8.0 } else { 64.0 };
+            let fit = if DECODE { EXT_S2L_MAX } else { EXT_L2S_MAX };
             for (s, o) in source.into_iter().zip(&mut result) {
                 if s.abs() > fit {
                     *o = if DECODE {
@@ -412,7 +412,10 @@ mod kernels {
                 v: f32x4<T>,
             ) -> Option<f32x4<T>> {
                 let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
-                if abs_v.simd_gt(f32x4::splat_t(token, 8.0)).bitcast_to_i32().any_true()
+                if abs_v
+                    .simd_gt(f32x4::splat_t(token, EXT_S2L_MAX))
+                    .bitcast_to_i32()
+                    .any_true()
                 {
                     None
                 } else {
@@ -443,7 +446,7 @@ mod kernels {
                 let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
                 if FALLBACK
                     && abs_v
-                        .simd_gt(f32x4::splat_t(token, 8.0))
+                        .simd_gt(f32x4::splat_t(token, EXT_S2L_MAX))
                         .bitcast_to_i32()
                         .any_true()
                 {
@@ -565,7 +568,10 @@ mod kernels {
                 v: f32x4<T>,
             ) -> Option<f32x4<T>> {
                 let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
-                if abs_v.simd_gt(f32x4::splat_t(token, 64.0)).bitcast_to_i32().any_true()
+                if abs_v
+                    .simd_gt(f32x4::splat_t(token, EXT_L2S_MAX))
+                    .bitcast_to_i32()
+                    .any_true()
                 {
                     None
                 } else {
@@ -596,7 +602,7 @@ mod kernels {
                 let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
                 if FALLBACK
                     && abs_v
-                        .simd_gt(f32x4::splat_t(token, 64.0))
+                        .simd_gt(f32x4::splat_t(token, EXT_L2S_MAX))
                         .bitcast_to_i32()
                         .any_true()
                 {
@@ -1025,7 +1031,10 @@ mod kernels {
                 v: f32x8<T>,
             ) -> Option<f32x8<T>> {
                 let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
-                if abs_v.simd_gt(f32x8::splat_t(token, 8.0)).bitcast_to_i32().any_true()
+                if abs_v
+                    .simd_gt(f32x8::splat_t(token, EXT_S2L_MAX))
+                    .bitcast_to_i32()
+                    .any_true()
                 {
                     None
                 } else {
@@ -1056,7 +1065,7 @@ mod kernels {
                 let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
                 if FALLBACK
                     && abs_v
-                        .simd_gt(f32x8::splat_t(token, 8.0))
+                        .simd_gt(f32x8::splat_t(token, EXT_S2L_MAX))
                         .bitcast_to_i32()
                         .any_true()
                 {
@@ -1178,7 +1187,10 @@ mod kernels {
                 v: f32x8<T>,
             ) -> Option<f32x8<T>> {
                 let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
-                if abs_v.simd_gt(f32x8::splat_t(token, 64.0)).bitcast_to_i32().any_true()
+                if abs_v
+                    .simd_gt(f32x8::splat_t(token, EXT_L2S_MAX))
+                    .bitcast_to_i32()
+                    .any_true()
                 {
                     None
                 } else {
@@ -1209,7 +1221,7 @@ mod kernels {
                 let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
                 if FALLBACK
                     && abs_v
-                        .simd_gt(f32x8::splat_t(token, 64.0))
+                        .simd_gt(f32x8::splat_t(token, EXT_L2S_MAX))
                         .bitcast_to_i32()
                         .any_true()
                 {
@@ -1641,7 +1653,10 @@ mod kernels {
                 v: f32x16<T>,
             ) -> Option<f32x16<T>> {
                 let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
-                if abs_v.simd_gt(f32x16::splat_t(token, 8.0)).bitcast_to_i32().any_true()
+                if abs_v
+                    .simd_gt(f32x16::splat_t(token, EXT_S2L_MAX))
+                    .bitcast_to_i32()
+                    .any_true()
                 {
                     None
                 } else {
@@ -1672,7 +1687,7 @@ mod kernels {
                 let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
                 if FALLBACK
                     && abs_v
-                        .simd_gt(f32x16::splat_t(token, 8.0))
+                        .simd_gt(f32x16::splat_t(token, EXT_S2L_MAX))
                         .bitcast_to_i32()
                         .any_true()
                 {
@@ -1798,7 +1813,7 @@ mod kernels {
             ) -> Option<f32x16<T>> {
                 let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
                 if abs_v
-                    .simd_gt(f32x16::splat_t(token, 64.0))
+                    .simd_gt(f32x16::splat_t(token, EXT_L2S_MAX))
                     .bitcast_to_i32()
                     .any_true()
                 {
@@ -1834,7 +1849,7 @@ mod kernels {
                 let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
                 if FALLBACK
                     && abs_v
-                        .simd_gt(f32x16::splat_t(token, 64.0))
+                        .simd_gt(f32x16::splat_t(token, EXT_L2S_MAX))
                         .bitcast_to_i32()
                         .any_true()
                 {

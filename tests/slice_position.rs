@@ -50,11 +50,17 @@ fn issue_32_srgb_scalar_body_and_tail_share_arithmetic() {
 
 #[test]
 fn extended_srgb_power_matches_across_slice_shapes() {
-    type Conversion = (fn(&mut [f32]), fn(&mut [f32]), &'static [(u32, u32)]);
+    type Conversion = (
+        fn(&mut [f32]),
+        fn(&mut [f32]),
+        fn(f32) -> f32,
+        &'static [(u32, u32)],
+    );
     let conversions: [Conversion; 2] = [
         (
             d::srgb_to_linear_extended_slice,
             d::srgb_to_linear_extended_rgba_slice,
+            linear_srgb::precise::srgb_to_linear_extended,
             &[
                 (0x4100_0001, 0x4303_71cc), // First sample above the decode fit.
                 (0x4100_636b, 0x4304_65a6), // Previously differed on macOS.
@@ -68,9 +74,11 @@ fn extended_srgb_power_matches_across_slice_shapes() {
         (
             d::linear_to_srgb_extended_slice,
             d::linear_to_srgb_extended_rgba_slice,
+            linear_srgb::precise::linear_to_srgb_extended,
             &[
                 (0x4280_0001, 0x40bd_378c), // First sample above the encode fit.
                 (0x4280_4992, 0x40bd_6540), // Previously differed on macOS.
+                (0xc282_0000, 0xc0be_7468), // Previously differed on s390x.
                 (0xde4c_c95a, 0xcc5b_3f44), // Wide negative encode witness.
                 (0x7f7f_0000, 0x5a29_dd34), // Last input for the bounded power.
                 (0x7f7f_0001, 0x5a29_dd34), // First input for the full-domain power.
@@ -81,9 +89,15 @@ fn extended_srgb_power_matches_across_slice_shapes() {
     ];
     let alpha = f32::from_bits(0x7fc0_1234);
     let check_tier = |tier: &str| {
-        for (slice, rgba_slice, cases) in conversions {
+        for (slice, rgba_slice, precise, cases) in conversions {
             for &(input, expected) in cases {
                 let input = std::hint::black_box(f32::from_bits(input));
+                assert_eq!(
+                    precise(input).to_bits(),
+                    expected,
+                    "{tier}: precise input {:08x}",
+                    input.to_bits()
+                );
                 for len in [1, 17, 33] {
                     let mut values = vec![input; len];
                     slice(&mut values);

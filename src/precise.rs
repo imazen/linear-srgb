@@ -1,7 +1,7 @@
-//! Formula-based conversion functions using platform `powf()`.
+//! Formula-based conversion functions.
 //!
-//! These functions use the mathematical sRGB transfer function with `powf()`,
-//! with platform libm rounding (sampled max 6 ULP vs the f64 reference).
+//! These functions evaluate the mathematical sRGB transfer function. The
+//! clamped functions use platform `powf()` (sampled max 6 ULP vs the f64 reference).
 //! For faster alternatives, use [`crate::default`] which provides rational
 //! polynomial approximations for clamped sRGB.
 //!
@@ -24,13 +24,14 @@
 //! # Extended-range variants
 //!
 //! The `_extended` functions do not clamp to \[0, 1\], making them suitable
-//! for HDR, ICC, and cross-gamut pipelines. See the crate-level docs on
-//! clamping for details.
+//! for HDR, ICC, and cross-gamut pipelines. They use platform `powf()`
+//! through magnitude 8 for decode or 64 for encode. Beyond those limits
+//! they share the portable power calculation used by the default slices.
 
 // sRGB f32 (powf, clamped)
 pub use crate::scalar::{linear_to_srgb, srgb_to_linear};
 
-// sRGB f32 (powf, extended/unclamped)
+// sRGB f32 (extended/unclamped)
 pub use crate::scalar::{linear_to_srgb_extended, srgb_to_linear_extended};
 
 // sRGB f64 (powf)

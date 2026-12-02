@@ -3,7 +3,7 @@
 // Target: wasm32-wasip1; preset: all-features; module: tokens
 // Library features: alt, avx512, default, iec, precise-portable, std, transfer, unsafe_simd
 // Providers: archmage 0.9.33, archmage-macros 0.9.33, magetypes 0.9.33, magemath 0.1.1
-// Resolution lock SHA-256: 9fd24ffcafa50ace5f8e8a19369d66b503c79b94e7a6d80b1e0c0798bac12762
+// Resolution lock SHA-256: ec56129cd114914165d57c73a235b76e0dcffd7e3d73296530859d85f609783e
 // Baseline target features; RUSTFLAGS overrides cleared.
 
 /// Deprecated token-taking compatibility API. Use [`crate::target_features`]

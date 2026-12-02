@@ -78,6 +78,10 @@ pub(crate) const L2S_Q: [f32; 5] = [
 // =============================================================================
 
 /// Extended sRGB EOTF numerator (degree 6, fitted to [threshold, 8]).
+/// Inclusive input-magnitude limits of the extended f32 rational fits.
+pub(crate) const EXT_S2L_MAX: f32 = 8.0;
+pub(crate) const EXT_L2S_MAX: f32 = 64.0;
+
 /// Sampled max 8 ULP in [0,1], u16-safe to |encoded| ≤ ~4.2 (SIMD FMA), u8-safe to 8.0.
 pub(crate) const EXT_S2L_P: [f32; 7] = [
     1.802_136_5e1,
