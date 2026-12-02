@@ -3,17 +3,35 @@ use linear_srgb::default as d;
 
 /// Issue #32's exact witness must be covered independently of a sampling grid.
 #[test]
-fn issue_32_srgb_body_and_tail_share_arithmetic() {
-    type Conversion = (&'static str, fn(&mut [f32]));
+fn issue_32_srgb_scalar_body_and_tail_share_arithmetic() {
+    type Conversion = (&'static str, fn(f32) -> f32, fn(&mut [f32]));
     let conversions: [Conversion; 2] = [
-        ("decode", d::srgb_to_linear_slice),
-        ("encode", d::linear_to_srgb_slice),
+        ("decode", d::srgb_to_linear, d::srgb_to_linear_slice),
+        ("encode", d::linear_to_srgb, d::linear_to_srgb_slice),
     ];
-    for (name, convert) in conversions {
-        for input in [0.125_f32, 0.9_f32] {
+    for (name, scalar, convert) in conversions {
+        for input in [
+            0.125,
+            0.9,
+            1.0,
+            -0.0,
+            f32::from_bits(1),
+            f32::from_bits(0x3b66_0957),
+            f32::from_bits(0x3d21_e791),
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::NAN,
+            f32::from_bits(0x7f80_0001),
+        ] {
             let mut whole = [input; 65];
             convert(&mut whole);
             let expected = whole[0].to_bits();
+            assert_eq!(
+                scalar(input).to_bits(),
+                expected,
+                "{name} scalar differs at {:08x}",
+                input.to_bits()
+            );
             for len in 0..=65 {
                 let mut values = vec![input; len];
                 convert(&mut values);

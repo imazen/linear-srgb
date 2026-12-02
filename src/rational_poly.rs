@@ -213,3 +213,26 @@ pub fn linear_to_srgb_fast(linear: f32) -> f32 {
     let s = crate::mlaf::hw_sqrt_f32(linear);
     eval_rational_poly_5(s, L2S_P, L2S_Q)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{linear_to_srgb_fast, srgb_to_linear_fast};
+
+    #[test]
+    fn f64_intermediates_are_monotonic() {
+        for (name, convert) in [
+            ("sRGB to linear", srgb_to_linear_fast as fn(f32) -> f32),
+            ("linear to sRGB", linear_to_srgb_fast),
+        ] {
+            let mut previous = 0.0_f32;
+            for input in 0..=1.0_f32.to_bits() {
+                let result = convert(f32::from_bits(input));
+                assert!(
+                    result >= previous,
+                    "{name} reverses at {input:08x}: {result} < {previous}"
+                );
+                previous = result;
+            }
+        }
+    }
+}
