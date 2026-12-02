@@ -6,6 +6,8 @@ See [docs/SIMD_TRANSITION.md](docs/SIMD_TRANSITION.md) for the branch, issue and
 
 ## Known Bugs
 
+- Fixed in `3612caee`. The `alt` feature used inherent floating-point power methods that require `std`. The existing `num-traits` implementation now supplies those methods in `no_std` builds. The feature powerset includes `--no-default-features --features alt`.
+
 - Open: default WASM built with `+relaxed-simd` fails existing scalar/SIMD dispatch equality on a fusing Wasmtime engine (originally `tests/target_features_dispatch.rs:46` at numerical source `69eb17ca`; now `src/target_features/dispatch_tests.rs`). `precise-portable` passes with fusion on and off. Reproduce with `just probe-relaxed-wasm true std,transfer`; see the remainder/FMA review in [docs/SIMD_TRANSITION.md](docs/SIMD_TRANSITION.md). Strict-SIMD CI does not cover this configuration.
 
 - Resolved during the ownership refactor: default WASM scalar HDR entry points and u16 tails used fused arithmetic while SIMD blocks used relaxed arithmetic. `src/target_features/dispatch_tests.rs` and `tests/remaining_parity.rs` expose the mismatch; `just verify-target-features-wasm-default` runs both without `precise-portable`. The fix aligns evaluation without changing assertions.

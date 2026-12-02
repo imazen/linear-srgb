@@ -42,6 +42,8 @@ Prepared package version: **0.6.13**. Publication awaits README approval and rel
 
 ### Fixed
 
+- Compile the deprecated `alt` feature without `std` using the existing `num-traits` power functions (`3612caee`).
+
 - Guard PQ SIMD dark intervals before the rational fits, use the reference toe for encoding and decoding, and propagate NaNs.
 - Align clamped sRGB endpoints, preserve signed zero in extended sRGB, and fall back to the analytic curve outside the fitted range.
 - Share Magemath profiles between transfer and pure-gamma kernels, including scalar tails.
