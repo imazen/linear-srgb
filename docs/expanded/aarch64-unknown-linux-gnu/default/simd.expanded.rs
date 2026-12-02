@@ -1746,8 +1746,7 @@ pub(crate) mod simd {
     ///
     /// Perfect roundtrip. Dispatches through `incant!` over
     /// `[v4, v3, neon, wasm128, scalar]` so the polynomial evaluates 4/8/16 wide
-    /// before f32→u16 quantization. For ~10× faster encode with ±1 max error,
-    /// use [`linear_to_srgb_u16_slice_fast`].
+    /// before f32→u16 quantization.
     ///
     /// # Panics
     /// Panics if `input.len() != output.len()`.

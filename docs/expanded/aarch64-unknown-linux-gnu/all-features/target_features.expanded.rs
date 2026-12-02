@@ -285,6 +285,10 @@ pub mod target_features {
         /// [`crate::default`]. No token argument or `unsafe` block is needed
         /// inside that matching context. WASM validates SIMD at module load;
         /// scalar variants have no CPU requirements.
+        #[deprecated(
+            since = "0.6.14",
+            note = "use target_features::x4::srgb_to_linear_neon for the same results"
+        )]
         pub fn tf_srgb_to_linear_neon(values: [f32; 4]) -> [f32; 4] {
             crate::kernels::x4::tf_srgb_to_linear_neon(
                 <archmage::NeonToken>::from_context(),
@@ -303,6 +307,10 @@ pub mod target_features {
         /// [`crate::default`]. No token argument or `unsafe` block is needed
         /// inside that matching context. WASM validates SIMD at module load;
         /// scalar variants have no CPU requirements.
+        #[deprecated(
+            since = "0.6.14",
+            note = "use target_features::x4::srgb_to_linear_slice_neon for the same results"
+        )]
         pub fn tf_srgb_to_linear_slice_neon(values: &mut [f32]) {
             crate::kernels::x4::tf_srgb_to_linear_slice_neon(
                 <archmage::NeonToken>::from_context(),
@@ -321,6 +329,10 @@ pub mod target_features {
         /// [`crate::default`]. No token argument or `unsafe` block is needed
         /// inside that matching context. WASM validates SIMD at module load;
         /// scalar variants have no CPU requirements.
+        #[deprecated(
+            since = "0.6.14",
+            note = "use target_features::x4::linear_to_srgb_neon for the same results"
+        )]
         pub fn tf_linear_to_srgb_neon(values: [f32; 4]) -> [f32; 4] {
             crate::kernels::x4::tf_linear_to_srgb_neon(
                 <archmage::NeonToken>::from_context(),
@@ -339,6 +351,10 @@ pub mod target_features {
         /// [`crate::default`]. No token argument or `unsafe` block is needed
         /// inside that matching context. WASM validates SIMD at module load;
         /// scalar variants have no CPU requirements.
+        #[deprecated(
+            since = "0.6.14",
+            note = "use target_features::x4::linear_to_srgb_slice_neon for the same results"
+        )]
         pub fn tf_linear_to_srgb_slice_neon(values: &mut [f32]) {
             crate::kernels::x4::tf_linear_to_srgb_slice_neon(
                 <archmage::NeonToken>::from_context(),

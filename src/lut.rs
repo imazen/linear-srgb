@@ -1,22 +1,10 @@
-//! Lookup table (LUT) based sRGB conversions.
+//! Precomputed sRGB tables for caller-selected resolutions.
 //!
-//! ## For u8 and u16 data
-//!
-//! Use the functions in [`crate::default`] instead of this module — they're
-//! faster and easier:
-//! - u8: [`srgb_u8_to_linear`](crate::default::srgb_u8_to_linear), [`linear_to_srgb_u8`](crate::default::linear_to_srgb_u8)
-//! - u16: [`srgb_u16_to_linear`](crate::default::srgb_u16_to_linear), [`linear_to_srgb_u16`](crate::default::linear_to_srgb_u16)
-//!
-//! ## For non-standard bit depths (10-bit, 12-bit)
-//!
-//! This module provides generic `LinearizationTable<N>` and `EncodingTable<N>`
-//! for arbitrary bit depths, plus interpolation helpers. Use these when working
-//! with 10-bit HDR, 12-bit medical imaging, or other non-standard formats.
-//!
-//! ## `SrgbConverter`
-//!
-//! A zero-sized type wrapping const 8-bit tables. Largely superseded by the
-//! free functions in [`crate::default`], but kept for API compatibility.
+//! Use [`LinearizationTable`](crate::lut::LinearizationTable) for discrete
+//! sRGB codes and [`EncodingTable`](crate::lut::EncodingTable) for uniformly
+//! spaced linear-light samples. For standard U8 and U16
+//! conversion, the free functions in [`crate::default`] already handle
+//! normalization and quantization.
 
 #[cfg(not(feature = "std"))]
 use alloc::{boxed::Box, vec};
@@ -116,6 +104,10 @@ impl<const N: usize> Default for EncodingTable<N> {
 /// `x` should be in [0, 1]. Values outside are clamped.
 /// Uses FMA for the interpolation calculation.
 #[inline]
+#[deprecated(
+    since = "0.6.14",
+    note = "use the transfer functions in default for sRGB, or interpolate your caller-owned table to preserve its values"
+)]
 pub fn lut_interp_linear_float(x: f32, table: &[f32]) -> f32 {
     let x = x.clamp(0.0, 1.0);
     let value = x * (table.len() - 1) as f32;
@@ -137,6 +129,10 @@ pub fn lut_interp_linear_float(x: f32, table: &[f32]) -> f32 {
 ///
 /// Avoids floating-point entirely for integer-only pipelines.
 #[inline]
+#[deprecated(
+    since = "0.6.14",
+    note = "interpolate your caller-owned table directly to retain its fixed-point rounding"
+)]
 pub fn lut_interp_linear_u16(input_value: u16, table: &[u16]) -> u16 {
     let table_len = table.len() as u32;
     let mut value: u32 = input_value as u32 * (table_len - 1);
@@ -154,50 +150,57 @@ pub fn lut_interp_linear_u16(input_value: u16, table: &[u16]) -> u16 {
 }
 
 /// Pre-computed 8-bit linearization table (256 entries).
+#[deprecated(since = "0.6.14", note = "use LinearizationTable<256>")]
 pub type LinearTable8 = LinearizationTable<256>;
 
 /// Pre-computed 10-bit linearization table (1024 entries).
+#[deprecated(since = "0.6.14", note = "use LinearizationTable<1024>")]
 pub type LinearTable10 = LinearizationTable<1024>;
 
 /// Pre-computed 12-bit linearization table (4096 entries).
+#[deprecated(since = "0.6.14", note = "use LinearizationTable<4096>")]
 pub type LinearTable12 = LinearizationTable<4096>;
 
 /// Pre-computed 16-bit linearization table (65536 entries).
-///
-/// **Deprecated:** Use [`crate::default::srgb_u16_to_linear`] instead — it's
-/// faster (shared OnceLock LUT, SIMD-generated) and doesn't add 1+ seconds
-/// of compile time from const evaluation.
 #[deprecated(
     since = "0.7.0",
-    note = "use default::srgb_u16_to_linear instead (faster, shared LUT)"
+    note = "use LinearizationTable<65536> for the same table"
 )]
 pub type LinearTable16 = LinearizationTable<65536>;
 
 /// Pre-computed 8-bit encoding table (256 entries).
+#[deprecated(since = "0.6.14", note = "use EncodingTable<256>")]
 pub type EncodeTable8 = EncodingTable<256>;
 
 /// Pre-computed 12-bit encoding table (4096 entries).
+#[deprecated(since = "0.6.14", note = "use EncodingTable<4096>")]
 pub type EncodeTable12 = EncodingTable<4096>;
 
 /// Pre-computed 16-bit encoding table (65536 entries).
-///
-/// **Deprecated:** Use [`crate::default::linear_to_srgb_u16`] (exact) or
-/// [`crate::default::linear_to_srgb_u16_fast`] (10×, ±1 max error) instead.
-#[deprecated(
-    since = "0.7.0",
-    note = "use default::linear_to_srgb_u16 or linear_to_srgb_u16_fast instead"
-)]
+#[deprecated(since = "0.7.0", note = "use EncodingTable<65536> for the same table")]
 pub type EncodeTable16 = EncodingTable<65536>;
 
 /// Converter using pre-computed const LUTs for fast batch conversion.
 ///
 /// This is a **zero-sized type** - the tables are embedded in the binary at
-/// compile time with no runtime initialization cost. This is the recommended
-/// approach for standard 8-bit sRGB workflows.
+/// compile time with no runtime initialization cost.
 ///
-/// # Example
+/// # Migration
+///
+/// | Method | Replacement |
+/// |---|---|
+/// | `srgb_u8_to_linear` | [`default::srgb_u8_to_linear`](crate::default::srgb_u8_to_linear) |
+/// | `linear_to_srgb_u8` | [`default::linear_to_srgb_u8`](crate::default::linear_to_srgb_u8) |
+/// | `batch_srgb_to_linear` | [`default::srgb_u8_to_linear_slice`](crate::default::srgb_u8_to_linear_slice) |
+/// | `batch_linear_to_srgb` | [`default::linear_to_srgb_u8_slice`](crate::default::linear_to_srgb_u8_slice) |
+///
+/// For F32 output, [`default::linear_to_srgb`](crate::default::linear_to_srgb)
+/// evaluates the curve directly and can round differently from this table.
+///
+/// # Examples
 ///
 /// ```rust
+/// #![allow(deprecated)]
 /// use linear_srgb::lut::SrgbConverter;
 ///
 /// let conv = SrgbConverter::new();  // No allocation, just a marker type
@@ -211,8 +214,13 @@ pub type EncodeTable16 = EncodingTable<65536>;
 ///
 /// - Uses a 256-entry const table for sRGB u8 → linear f32 (direct lookup)
 /// - Uses a 4096-entry const table for linear f32 → sRGB f32 (linear interpolation)
+#[deprecated(
+    since = "0.6.14",
+    note = "use the scalar or slice functions in linear_srgb::default"
+)]
 pub struct SrgbConverter;
 
+#[allow(deprecated)]
 impl SrgbConverter {
     /// Create a new converter.
     ///
@@ -261,6 +269,7 @@ impl SrgbConverter {
     }
 }
 
+#[allow(deprecated)]
 impl Default for SrgbConverter {
     fn default() -> Self {
         Self::new()

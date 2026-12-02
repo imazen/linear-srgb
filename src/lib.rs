@@ -52,19 +52,20 @@
 //! let encoded = linear_to_gamma(linear, 2.2);
 //! ```
 //!
-//! # LUT-based Conversion
+//! # Custom sRGB Tables
 //!
-//! For batch processing with pre-computed lookup tables:
+//! Use [`default`] for standard integer conversions. To precompute the value
+//! of every code at a custom sRGB bit depth, choose the table size explicitly.
 //!
 //! ```rust
-//! use linear_srgb::default::SrgbConverter;
+//! use linear_srgb::lut::LinearizationTable;
 //!
-//! let conv = SrgbConverter::new();  // Zero-cost, const tables
-//!
-//! // Fast 8-bit conversions
-//! let linear = conv.srgb_u8_to_linear(128);
-//! let srgb = conv.linear_to_srgb_u8(linear);
+//! let decode = LinearizationTable::<1024>::new();
+//! assert_eq!(decode.lookup(0), 0.0);
+//! assert_eq!(decode.lookup(1023), 1.0);
 //! ```
+//!
+//! [`lut::EncodingTable`] samples the inverse curve on a uniform linear-light grid.
 //!
 //! # Choosing the Right API
 //!
@@ -90,7 +91,7 @@
 //! | Custom gamma f32 slice | [`default::gamma_to_linear_slice`] |
 //! | Custom gamma RGBA f32 slice (alpha-preserving) | [`default::gamma_to_linear_rgba_slice`] |
 //! | Inside `#[arcane]` | `target_features::x8::srgb_to_linear_v3` |
-//! | Custom bit depth LUT | [`lut::LinearTable16`] |
+//! | Custom bit depth LUT | [`lut::LinearizationTable`] or [`lut::EncodingTable`] |
 //!
 //! # Clamping and Extended Range
 //!
@@ -243,8 +244,8 @@ pub mod precise;
 
 /// Lookup table types for sRGB conversion.
 ///
-/// Provides both build-time const tables ([`SrgbConverter`](lut::SrgbConverter))
-/// and runtime-generated tables for custom bit depths (10-bit, 12-bit, 16-bit).
+/// Generate tables for a chosen resolution. For standard integer conversion,
+/// use the scalar and slice functions in [`default`].
 #[allow(deprecated)]
 pub mod lut;
 

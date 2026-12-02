@@ -383,6 +383,7 @@ fn pq_batches_handle_dark_toes_and_nan_at_every_position() {
 
 #[cfg(feature = "transfer")]
 #[test]
+#[allow(deprecated)]
 fn pq_oetf_uses_the_small_fit_within_one_code() {
     let floor = 1e-7_f32;
     let inputs = [

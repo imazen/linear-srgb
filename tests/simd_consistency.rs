@@ -10,8 +10,8 @@ use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
 use linear_srgb::default::{
     linear_to_srgb_slice, linear_to_srgb_u8_rgba_slice, linear_to_srgb_u8_slice,
     linear_to_srgb_u16_rgba_slice, linear_to_srgb_u16_rgba_slice_fast, linear_to_srgb_u16_slice,
-    linear_to_srgb_u16_slice_fast, srgb_to_linear_slice, srgb_u8_to_linear_slice,
-    srgb_u16_to_linear_slice, unpremultiply_linear_to_srgb_u8_rgba_slice,
+    srgb_to_linear_slice, srgb_u8_to_linear_slice, srgb_u16_to_linear_slice,
+    unpremultiply_linear_to_srgb_u8_rgba_slice,
 };
 
 /// Hash a byte slice deterministically (FNV-1a).
@@ -251,7 +251,10 @@ fn unpremultiply_linear_to_srgb_u8_all_tiers_match() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn linear_to_srgb_u16_fast_all_tiers_match() {
+    use linear_srgb::default::linear_to_srgb_u16_slice_fast;
+
     // Sqrt-indexed LUT gives bit-identical output across tiers (same formula,
     // same LUT; the SIMD sqrt/truncate round deterministically to the same
     // integer index).
