@@ -2712,14 +2712,6 @@ pub mod tf {
             let fallback = (positive & v.simd_lt(floor)) | v.simd_ne(v);
             (fallback, result)
         }
-        #[inline(always)]
-        pub(crate) fn try_pq_to_linear_x4<T: F32x4Convert>(
-            t: T,
-            v: f32x4<T>,
-        ) -> Option<f32x4<T>> {
-            let (fallback, result) = pq_to_linear_poly_x4(t, v);
-            if fallback.bitcast_to_i32().any_true() { None } else { Some(result) }
-        }
         #[allow(dead_code)]
         #[inline(always)]
         pub(crate) fn pq_to_linear_x4_cfg<T: F32x4Convert, const RAILS: bool>(
@@ -2794,12 +2786,7 @@ pub mod tf {
                 let (chunks, remainder) = (values).as_chunks_mut::<4>();
                 for slot in chunks {
                     let chunk: [f32; 4] = *slot;
-                    *slot = match try_pq_to_linear_x4(t, f32x4::from_array_t(t, chunk))
-                        .map(|r| r.to_array())
-                    {
-                        Some(converted) => converted,
-                        None => crate::kernels::slow_chunk_cold(chunk, t, slow::<T>),
-                    };
+                    *slot = pq_to_linear_x4(t, f32x4::from_array_t(t, chunk)).to_array();
                 }
                 if !remainder.is_empty() {
                     crate::kernels::finish_tail_cold(remainder, t, slow::<T>);
@@ -2847,14 +2834,6 @@ pub mod tf {
             let result = f32x4::blend(v.simd_ge(one), one, (p / q) & positive);
             let fallback = (positive & v.simd_lt(floor)) | v.simd_ne(v);
             (fallback, result)
-        }
-        #[inline(always)]
-        pub(crate) fn try_linear_to_pq_x4<T: F32x4Convert>(
-            t: T,
-            v: f32x4<T>,
-        ) -> Option<f32x4<T>> {
-            let (fallback, result) = linear_to_pq_poly_x4(t, v);
-            if fallback.bitcast_to_i32().any_true() { None } else { Some(result) }
         }
         #[allow(dead_code)]
         #[inline(always)]
@@ -2930,12 +2909,7 @@ pub mod tf {
                 let (chunks, remainder) = (values).as_chunks_mut::<4>();
                 for slot in chunks {
                     let chunk: [f32; 4] = *slot;
-                    *slot = match try_linear_to_pq_x4(t, f32x4::from_array_t(t, chunk))
-                        .map(|r| r.to_array())
-                    {
-                        Some(converted) => converted,
-                        None => crate::kernels::slow_chunk_cold(chunk, t, slow::<T>),
-                    };
+                    *slot = linear_to_pq_x4(t, f32x4::from_array_t(t, chunk)).to_array();
                 }
                 if !remainder.is_empty() {
                     crate::kernels::finish_tail_cold(remainder, t, slow::<T>);
@@ -2983,14 +2957,6 @@ pub mod tf {
             let result = f32x8::blend(v.simd_ge(one), one, (p / q) & positive);
             let fallback = (positive & v.simd_lt(floor)) | v.simd_ne(v);
             (fallback, result)
-        }
-        #[inline(always)]
-        pub(crate) fn try_pq_to_linear_x8<T: F32x8Convert>(
-            t: T,
-            v: f32x8<T>,
-        ) -> Option<f32x8<T>> {
-            let (fallback, result) = pq_to_linear_poly_x8(t, v);
-            if fallback.bitcast_to_i32().any_true() { None } else { Some(result) }
         }
         #[allow(dead_code)]
         #[inline(always)]
@@ -3066,12 +3032,7 @@ pub mod tf {
                 let (chunks, remainder) = (values).as_chunks_mut::<8>();
                 for slot in chunks {
                     let chunk: [f32; 8] = *slot;
-                    *slot = match try_pq_to_linear_x8(t, f32x8::from_array_t(t, chunk))
-                        .map(|r| r.to_array())
-                    {
-                        Some(converted) => converted,
-                        None => crate::kernels::slow_chunk_cold(chunk, t, slow::<T>),
-                    };
+                    *slot = pq_to_linear_x8(t, f32x8::from_array_t(t, chunk)).to_array();
                 }
                 if !remainder.is_empty() {
                     crate::kernels::finish_tail_cold(remainder, t, slow::<T>);
@@ -3119,14 +3080,6 @@ pub mod tf {
             let result = f32x8::blend(v.simd_ge(one), one, (p / q) & positive);
             let fallback = (positive & v.simd_lt(floor)) | v.simd_ne(v);
             (fallback, result)
-        }
-        #[inline(always)]
-        pub(crate) fn try_linear_to_pq_x8<T: F32x8Convert>(
-            t: T,
-            v: f32x8<T>,
-        ) -> Option<f32x8<T>> {
-            let (fallback, result) = linear_to_pq_poly_x8(t, v);
-            if fallback.bitcast_to_i32().any_true() { None } else { Some(result) }
         }
         #[allow(dead_code)]
         #[inline(always)]
@@ -3202,12 +3155,7 @@ pub mod tf {
                 let (chunks, remainder) = (values).as_chunks_mut::<8>();
                 for slot in chunks {
                     let chunk: [f32; 8] = *slot;
-                    *slot = match try_linear_to_pq_x8(t, f32x8::from_array_t(t, chunk))
-                        .map(|r| r.to_array())
-                    {
-                        Some(converted) => converted,
-                        None => crate::kernels::slow_chunk_cold(chunk, t, slow::<T>),
-                    };
+                    *slot = linear_to_pq_x8(t, f32x8::from_array_t(t, chunk)).to_array();
                 }
                 if !remainder.is_empty() {
                     crate::kernels::finish_tail_cold(remainder, t, slow::<T>);
@@ -3255,14 +3203,6 @@ pub mod tf {
             let result = f32x16::blend(v.simd_ge(one), one, (p / q) & positive);
             let fallback = (positive & v.simd_lt(floor)) | v.simd_ne(v);
             (fallback, result)
-        }
-        #[inline(always)]
-        pub(crate) fn try_pq_to_linear_x16<T: F32x16Convert>(
-            t: T,
-            v: f32x16<T>,
-        ) -> Option<f32x16<T>> {
-            let (fallback, result) = pq_to_linear_poly_x16(t, v);
-            if fallback.bitcast_to_i32().any_true() { None } else { Some(result) }
         }
         #[allow(dead_code)]
         #[inline(always)]
@@ -3341,12 +3281,8 @@ pub mod tf {
                 let (chunks, remainder) = (values).as_chunks_mut::<16>();
                 for slot in chunks {
                     let chunk: [f32; 16] = *slot;
-                    *slot = match try_pq_to_linear_x16(t, f32x16::from_array_t(t, chunk))
-                        .map(|r| r.to_array())
-                    {
-                        Some(converted) => converted,
-                        None => crate::kernels::slow_chunk_cold(chunk, t, slow::<T>),
-                    };
+                    *slot = pq_to_linear_x16(t, f32x16::from_array_t(t, chunk))
+                        .to_array();
                 }
                 if !remainder.is_empty() {
                     crate::kernels::finish_tail_cold(remainder, t, slow::<T>);
@@ -3397,14 +3333,6 @@ pub mod tf {
             let result = f32x16::blend(v.simd_ge(one), one, (p / q) & positive);
             let fallback = (positive & v.simd_lt(floor)) | v.simd_ne(v);
             (fallback, result)
-        }
-        #[inline(always)]
-        pub(crate) fn try_linear_to_pq_x16<T: F32x16Convert>(
-            t: T,
-            v: f32x16<T>,
-        ) -> Option<f32x16<T>> {
-            let (fallback, result) = linear_to_pq_poly_x16(t, v);
-            if fallback.bitcast_to_i32().any_true() { None } else { Some(result) }
         }
         #[allow(dead_code)]
         #[inline(always)]
@@ -3483,12 +3411,8 @@ pub mod tf {
                 let (chunks, remainder) = (values).as_chunks_mut::<16>();
                 for slot in chunks {
                     let chunk: [f32; 16] = *slot;
-                    *slot = match try_linear_to_pq_x16(t, f32x16::from_array_t(t, chunk))
-                        .map(|r| r.to_array())
-                    {
-                        Some(converted) => converted,
-                        None => crate::kernels::slow_chunk_cold(chunk, t, slow::<T>),
-                    };
+                    *slot = linear_to_pq_x16(t, f32x16::from_array_t(t, chunk))
+                        .to_array();
                 }
                 if !remainder.is_empty() {
                     crate::kernels::finish_tail_cold(remainder, t, slow::<T>);
