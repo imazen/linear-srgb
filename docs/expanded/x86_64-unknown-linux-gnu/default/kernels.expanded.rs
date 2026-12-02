@@ -3,21 +3,21 @@
 // Target: x86_64-unknown-linux-gnu; preset: default; module: kernels
 // Library features: avx512, default, std
 // Providers: archmage 0.9.33, archmage-macros 0.9.33, magetypes 0.9.33, magemath 0.1.1
-// Resolution lock SHA-256: 1918cb636bf5fe907bd6b23c95913d50647b51b98e813a8870d55a981de8a1e7
+// Resolution lock SHA-256: 8638f381aaada296148d4c5838243dddcaa8688de0fd533abf79bb261acb220c
 // Baseline target features; RUSTFLAGS overrides cleared.
 
-#[allow(deprecated)]
 mod kernels {
     //! Private numerical kernels shared by target-feature entry points and runtime dispatch.
     pub(crate) mod float {
-        //! Shared sRGB and custom-gamma kernels parameterized by `const` rail flags.
+        //! Width-generic sRGB and custom-gamma kernels parameterized by `const` rail flags.
         //! Public adapters own no math.
         use crate::rational_poly::{
-            EXT_L2S_MAX, EXT_S2L_MAX, LINEAR_SCALE, LINEAR_THRESHOLD,
+            EXT_L2S_MAX, EXT_L2S_P, EXT_L2S_Q, EXT_S2L_MAX, EXT_S2L_P, EXT_S2L_Q, L2S_P,
+            L2S_Q, LINEAR_SCALE, LINEAR_THRESHOLD, S2L_P, S2L_Q,
             SRGB_THRESHOLD as SRGB_LINEAR_THRESHOLD, TWELVE_92,
         };
-        use crate::tf::polynomial::Mla;
-        use magetypes::{scalar::F32ScalarBackend, simd::{backends::*, generic::*}};
+        use crate::tf::polynomial::{SimdF32, SimdF32Mask, eval_poly};
+        use magetypes::scalar::F32ScalarBackend;
         /// Compile-time rail flags for const-generic sRGB vector evaluation.
         ///
         /// Specializing at compile time ablates redundant input/output clamps when a
@@ -98,2797 +98,540 @@ mod kernels {
             }
             result
         }
-        pub(crate) mod x4 {
-            use super::*;
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear<T: F32x4Backend>(
-                token: T,
-                srgb: [f32; 4],
-            ) -> [f32; 4] {
-                srgb_to_linear_vector(token, f32x4::from_array_t(token, srgb)).to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_cfg<T: F32x4Backend, const CFG: u32>(
-                token: T,
-                srgb: [f32; 4],
-            ) -> [f32; 4] {
-                srgb_to_linear_vector_cfg::<
-                    T,
-                    CFG,
-                >(token, f32x4::from_array_t(token, srgb))
-                    .to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_slice_cfg<T: F32x4Backend, const CFG: u32>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                fn tail<T: F32x4Backend, const CFG: u32>(
-                    token: T,
-                    chunk: [f32; 4],
-                ) -> [f32; 4] {
-                    srgb_to_linear_cfg::<T, CFG>(token, chunk)
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<4>();
-                    for slot in chunks {
-                        let chunk: [f32; 4] = *slot;
-                        *slot = srgb_to_linear_cfg::<T, CFG>(token, chunk);
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(
-                            remainder,
-                            token,
-                            tail::<T, CFG>,
-                        );
-                    }
-                };
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_slice<T: F32x4Backend>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                srgb_to_linear_slice_cfg::<T, { cfg::SRGB_CLAMPED }>(token, values);
-            }
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_vector<T: F32x4Backend>(
-                token: T,
-                v: f32x4<T>,
-            ) -> f32x4<T> {
-                srgb_to_linear_vector_cfg::<T, { cfg::SRGB_CLAMPED }>(token, v)
-            }
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_vector_cfg<T: F32x4Backend, const CFG: u32>(
-                token: T,
-                v: f32x4<T>,
-            ) -> f32x4<T> {
-                use crate::rational_poly::{S2L_P, S2L_Q};
-                let one = f32x4::<T>::splat_t(token, 1.0);
-                let x = if (CFG & cfg::CLAMP_LO) != 0 {
-                    let zero = f32x4::<T>::zero_t(token);
-                    let lo = if false {
-                        v & v.simd_gt(zero)
-                    } else {
-                        const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                            .non_nan_rhs()
-                            .bits();
-                        v.max_with::<NON_NAN_RHS>(zero)
-                    };
-                    if (CFG & cfg::CLAMP_HI) != 0 { lo.min_fast(one) } else { lo }
-                } else if (CFG & cfg::CLAMP_HI) != 0 {
-                    v.min_fast(one)
-                } else {
-                    v
-                };
-                let linear_result = x * f32x4::<T>::splat_t(token, LINEAR_SCALE);
-                let yp = f32x4::<T>::splat_t(token, S2L_P[4])
-                    .mla(x, f32x4::<T>::splat_t(token, S2L_P[3]));
-                let yp = yp.mla(x, f32x4::<T>::splat_t(token, S2L_P[2]));
-                let yp = yp.mla(x, f32x4::<T>::splat_t(token, S2L_P[1]));
-                let yp = yp.mla(x, f32x4::<T>::splat_t(token, S2L_P[0]));
-                let yq = f32x4::<T>::splat_t(token, S2L_Q[4])
-                    .mla(x, f32x4::<T>::splat_t(token, S2L_Q[3]));
-                let yq = yq.mla(x, f32x4::<T>::splat_t(token, S2L_Q[2]));
-                let yq = yq.mla(x, f32x4::<T>::splat_t(token, S2L_Q[1]));
-                let yq = yq.mla(x, f32x4::<T>::splat_t(token, S2L_Q[0]));
-                let div = yp / yq;
-                let power_result = if (CFG & cfg::POST_DIV_MIN_ONE) != 0 {
-                    div.min(one)
-                } else {
-                    div
-                };
-                let mask = x.simd_le(f32x4::<T>::splat_t(token, SRGB_LINEAR_THRESHOLD));
-                let result = f32x4::<T>::blend(mask, linear_result, power_result);
-                if (CFG & cfg::SNAP_ONE) != 0 {
-                    f32x4::<T>::blend(v.simd_ge(one), one, result)
-                } else {
-                    result
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb<T: F32x4Backend>(
-                token: T,
-                linear: [f32; 4],
-            ) -> [f32; 4] {
-                linear_to_srgb_vector(token, f32x4::from_array_t(token, linear))
-                    .to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_cfg<T: F32x4Backend, const CFG: u32>(
-                token: T,
-                linear: [f32; 4],
-            ) -> [f32; 4] {
-                linear_to_srgb_vector_cfg::<
-                    T,
-                    CFG,
-                >(token, f32x4::from_array_t(token, linear))
-                    .to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_slice_cfg<T: F32x4Backend, const CFG: u32>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                fn tail<T: F32x4Backend, const CFG: u32>(
-                    token: T,
-                    chunk: [f32; 4],
-                ) -> [f32; 4] {
-                    linear_to_srgb_cfg::<T, CFG>(token, chunk)
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<4>();
-                    for slot in chunks {
-                        let chunk: [f32; 4] = *slot;
-                        *slot = linear_to_srgb_cfg::<T, CFG>(token, chunk);
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(
-                            remainder,
-                            token,
-                            tail::<T, CFG>,
-                        );
-                    }
-                };
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_slice<T: F32x4Backend>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                linear_to_srgb_slice_cfg::<T, { cfg::SRGB_CLAMPED }>(token, values);
-            }
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_vector<T: F32x4Backend>(
-                token: T,
-                v: f32x4<T>,
-            ) -> f32x4<T> {
-                linear_to_srgb_vector_cfg::<T, { cfg::SRGB_CLAMPED }>(token, v)
-            }
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_vector_cfg<T: F32x4Backend, const CFG: u32>(
-                token: T,
-                v: f32x4<T>,
-            ) -> f32x4<T> {
-                use crate::rational_poly::{L2S_P, L2S_Q};
-                let one = f32x4::<T>::splat_t(token, 1.0);
-                let clamped = if (CFG & cfg::CLAMP_LO) != 0 {
-                    let zero = f32x4::<T>::zero_t(token);
-                    let lo = if false {
-                        v & v.simd_gt(zero)
-                    } else {
-                        const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                            .non_nan_rhs()
-                            .bits();
-                        v.max_with::<NON_NAN_RHS>(zero)
-                    };
-                    if (CFG & cfg::CLAMP_HI) != 0 { lo.min_fast(one) } else { lo }
-                } else if (CFG & cfg::CLAMP_HI) != 0 {
-                    v.min_fast(one)
-                } else {
-                    v
-                };
-                let linear_result = clamped * f32x4::<T>::splat_t(token, TWELVE_92);
-                let x = clamped.fast_sqrt();
-                let yp = f32x4::<T>::splat_t(token, L2S_P[4])
-                    .mla(x, f32x4::<T>::splat_t(token, L2S_P[3]));
-                let yp = yp.mla(x, f32x4::<T>::splat_t(token, L2S_P[2]));
-                let yp = yp.mla(x, f32x4::<T>::splat_t(token, L2S_P[1]));
-                let yp = yp.mla(x, f32x4::<T>::splat_t(token, L2S_P[0]));
-                let yq = f32x4::<T>::splat_t(token, L2S_Q[4])
-                    .mla(x, f32x4::<T>::splat_t(token, L2S_Q[3]));
-                let yq = yq.mla(x, f32x4::<T>::splat_t(token, L2S_Q[2]));
-                let yq = yq.mla(x, f32x4::<T>::splat_t(token, L2S_Q[1]));
-                let yq = yq.mla(x, f32x4::<T>::splat_t(token, L2S_Q[0]));
-                let div = yp / yq;
-                let power_result = if (CFG & cfg::POST_DIV_MIN_ONE) != 0 {
-                    div.min(one)
-                } else {
-                    div
-                };
-                let mask = clamped.simd_le(f32x4::<T>::splat_t(token, LINEAR_THRESHOLD));
-                let result = f32x4::<T>::blend(mask, linear_result, power_result);
-                if (CFG & cfg::SNAP_ONE) != 0 {
-                    f32x4::<T>::blend(v.simd_ge(one), one, result)
-                } else {
-                    result
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn gamma_to_linear<T: F32x4Convert>(
-                token: T,
-                encoded: [f32; 4],
-                gamma: f32,
-            ) -> [f32; 4] {
-                let v = f32x4::<T>::from_array_t(token, encoded);
-                crate::tf::math::gamma_x4(token, v, gamma).to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn gamma_to_linear_cfg<T: F32x4Convert, const RAILS: bool>(
-                token: T,
-                encoded: [f32; 4],
-                gamma: f32,
-            ) -> [f32; 4] {
-                let v = f32x4::<T>::from_array_t(token, encoded);
-                crate::tf::math::gamma_x4_cfg::<T, RAILS>(token, v, gamma).to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_gamma<T: F32x4Convert>(
-                token: T,
-                linear: [f32; 4],
-                gamma: f32,
-            ) -> [f32; 4] {
-                let v = f32x4::<T>::from_array_t(token, linear);
-                crate::tf::math::gamma_x4(token, v, 1.0 / gamma).to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_gamma_cfg<T: F32x4Convert, const RAILS: bool>(
-                token: T,
-                linear: [f32; 4],
-                gamma: f32,
-            ) -> [f32; 4] {
-                let v = f32x4::<T>::from_array_t(token, linear);
-                crate::tf::math::gamma_x4_cfg::<T, RAILS>(token, v, 1.0 / gamma)
-                    .to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn gamma_to_linear_slice<T: F32x4Convert>(
-                token: T,
-                values: &mut [f32],
-                gamma: f32,
-            ) {
-                crate::tf::math::gamma_slice_x4(token, values, gamma);
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn gamma_to_linear_slice_cfg<T: F32x4Convert, const RAILS: bool>(
-                token: T,
-                values: &mut [f32],
-                gamma: f32,
-            ) {
-                crate::tf::math::gamma_slice_x4_cfg::<T, RAILS>(token, values, gamma);
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_gamma_slice<T: F32x4Convert>(
-                token: T,
-                values: &mut [f32],
-                gamma: f32,
-            ) {
-                crate::tf::math::gamma_slice_x4(token, values, 1.0 / gamma);
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_gamma_slice_cfg<T: F32x4Convert, const RAILS: bool>(
-                token: T,
-                values: &mut [f32],
-                gamma: f32,
-            ) {
-                crate::tf::math::gamma_slice_x4_cfg::<
-                    T,
-                    RAILS,
-                >(token, values, 1.0 / gamma);
-            }
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended_poly<T: F32x4Convert>(
-                token: T,
-                v: f32x4<T>,
-            ) -> (f32x4<T>, f32x4<T>) {
-                use crate::rational_poly::{EXT_S2L_P as P, EXT_S2L_Q as Q};
-                let sign = f32x4::splat_t(token, -0.0);
-                let abs_v = v.abs();
-                let linear_result = abs_v * f32x4::splat_t(token, LINEAR_SCALE);
-                let x = abs_v;
-                let yp = f32x4::splat_t(token, P[6]).mla(x, f32x4::splat_t(token, P[5]));
-                let yp = yp.mla(x, f32x4::splat_t(token, P[4]));
-                let yp = yp.mla(x, f32x4::splat_t(token, P[3]));
-                let yp = yp.mla(x, f32x4::splat_t(token, P[2]));
-                let yp = yp.mla(x, f32x4::splat_t(token, P[1]));
-                let yp = yp.mla(x, f32x4::splat_t(token, P[0]));
-                let yq = f32x4::splat_t(token, Q[6]).mla(x, f32x4::splat_t(token, Q[5]));
-                let yq = yq.mla(x, f32x4::splat_t(token, Q[4]));
-                let yq = yq.mla(x, f32x4::splat_t(token, Q[3]));
-                let yq = yq.mla(x, f32x4::splat_t(token, Q[2]));
-                let yq = yq.mla(x, f32x4::splat_t(token, Q[1]));
-                let yq = yq.mla(x, f32x4::splat_t(token, Q[0]));
-                let power_result = yp / yq;
-                let thresh_mask = abs_v
-                    .simd_lt(f32x4::splat_t(token, SRGB_LINEAR_THRESHOLD));
-                let result = f32x4::blend(thresh_mask, linear_result, power_result);
-                (abs_v, result.abs() | (v & sign))
-            }
-            #[inline(always)]
-            pub(crate) fn try_srgb_to_linear_extended_vector<T: F32x4Convert>(
-                token: T,
-                v: f32x4<T>,
-            ) -> Option<f32x4<T>> {
-                let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
-                if abs_v
-                    .simd_gt(f32x4::splat_t(token, EXT_S2L_MAX))
-                    .bitcast_to_i32()
-                    .any_true()
-                {
-                    None
-                } else {
-                    Some(result)
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended<T: F32x4Convert>(
-                token: T,
-                srgb: [f32; 4],
-            ) -> [f32; 4] {
-                srgb_to_linear_extended_vector(token, f32x4::from_array_t(token, srgb))
-                    .to_array()
-            }
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended_vector<T: F32x4Convert>(
-                token: T,
-                v: f32x4<T>,
-            ) -> f32x4<T> {
-                srgb_to_linear_extended_vector_cfg::<T, true>(token, v)
-            }
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended_vector_cfg<
-                T: F32x4Convert,
-                const FALLBACK: bool,
-            >(token: T, v: f32x4<T>) -> f32x4<T> {
-                let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
-                if FALLBACK
-                    && abs_v
-                        .simd_gt(f32x4::splat_t(token, EXT_S2L_MAX))
-                        .bitcast_to_i32()
-                        .any_true()
-                {
-                    f32x4::from_array_t(
-                        token,
-                        extended_fallback::<
-                            T,
-                            4,
-                            true,
-                        >(token, v.to_array(), result.to_array()),
-                    )
-                } else {
-                    result
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended_slice_cfg<
-                T: F32x4Convert,
-                const FALLBACK: bool,
-            >(token: T, values: &mut [f32]) {
-                if !FALLBACK {
-                    fn tail<T: F32x4Convert>(token: T, chunk: [f32; 4]) -> [f32; 4] {
-                        srgb_to_linear_extended_vector_cfg::<
-                            T,
-                            false,
-                        >(token, f32x4::from_array_t(token, chunk))
-                            .to_array()
-                    }
-                    {
-                        let (chunks, remainder) = (values).as_chunks_mut::<4>();
-                        for slot in chunks {
-                            let chunk: [f32; 4] = *slot;
-                            *slot = {
-                                srgb_to_linear_extended_vector_cfg::<
-                                    T,
-                                    false,
-                                >(token, f32x4::from_array_t(token, chunk))
-                                    .to_array()
-                            };
-                        }
-                        if !remainder.is_empty() {
-                            crate::kernels::finish_tail_cold(
-                                remainder,
-                                token,
-                                tail::<T>,
-                            );
-                        }
-                    };
-                    return;
-                }
-                fn slow<T: F32x4Convert>(token: T, chunk: [f32; 4]) -> [f32; 4] {
-                    srgb_to_linear_extended_vector(
-                            token,
-                            f32x4::from_array_t(token, chunk),
-                        )
-                        .to_array()
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<4>();
-                    for slot in chunks {
-                        let chunk: [f32; 4] = *slot;
-                        *slot = match {
-                            try_srgb_to_linear_extended_vector(
-                                    token,
-                                    f32x4::from_array_t(token, chunk),
-                                )
-                                .map(|r| r.to_array())
-                        } {
-                            Some(converted) => converted,
-                            None => {
-                                crate::kernels::slow_chunk_cold(chunk, token, slow::<T>)
-                            }
-                        };
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(remainder, token, slow::<T>);
-                    }
-                };
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended_slice<T: F32x4Convert>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                srgb_to_linear_extended_slice_cfg::<T, true>(token, values);
-            }
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended_poly<T: F32x4Convert>(
-                token: T,
-                v: f32x4<T>,
-            ) -> (f32x4<T>, f32x4<T>) {
-                use crate::rational_poly::{EXT_L2S_P as P, EXT_L2S_Q as Q};
-                let sign = f32x4::splat_t(token, -0.0);
-                let abs_v = v.abs();
-                let linear_result = abs_v * f32x4::splat_t(token, TWELVE_92);
-                let x = abs_v.fast_sqrt();
-                let yp = f32x4::splat_t(token, P[6]).mla(x, f32x4::splat_t(token, P[5]));
-                let yp = yp.mla(x, f32x4::splat_t(token, P[4]));
-                let yp = yp.mla(x, f32x4::splat_t(token, P[3]));
-                let yp = yp.mla(x, f32x4::splat_t(token, P[2]));
-                let yp = yp.mla(x, f32x4::splat_t(token, P[1]));
-                let yp = yp.mla(x, f32x4::splat_t(token, P[0]));
-                let yq = f32x4::splat_t(token, Q[6]).mla(x, f32x4::splat_t(token, Q[5]));
-                let yq = yq.mla(x, f32x4::splat_t(token, Q[4]));
-                let yq = yq.mla(x, f32x4::splat_t(token, Q[3]));
-                let yq = yq.mla(x, f32x4::splat_t(token, Q[2]));
-                let yq = yq.mla(x, f32x4::splat_t(token, Q[1]));
-                let yq = yq.mla(x, f32x4::splat_t(token, Q[0]));
-                let power_result = yp / yq;
-                let thresh_mask = abs_v.simd_lt(f32x4::splat_t(token, LINEAR_THRESHOLD));
-                let result = f32x4::blend(thresh_mask, linear_result, power_result);
-                (abs_v, result.abs() | (v & sign))
-            }
-            #[inline(always)]
-            pub(crate) fn try_linear_to_srgb_extended_vector<T: F32x4Convert>(
-                token: T,
-                v: f32x4<T>,
-            ) -> Option<f32x4<T>> {
-                let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
-                if abs_v
-                    .simd_gt(f32x4::splat_t(token, EXT_L2S_MAX))
-                    .bitcast_to_i32()
-                    .any_true()
-                {
-                    None
-                } else {
-                    Some(result)
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended<T: F32x4Convert>(
-                token: T,
-                linear: [f32; 4],
-            ) -> [f32; 4] {
-                linear_to_srgb_extended_vector(token, f32x4::from_array_t(token, linear))
-                    .to_array()
-            }
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended_vector<T: F32x4Convert>(
-                token: T,
-                v: f32x4<T>,
-            ) -> f32x4<T> {
-                linear_to_srgb_extended_vector_cfg::<T, true>(token, v)
-            }
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended_vector_cfg<
-                T: F32x4Convert,
-                const FALLBACK: bool,
-            >(token: T, v: f32x4<T>) -> f32x4<T> {
-                let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
-                if FALLBACK
-                    && abs_v
-                        .simd_gt(f32x4::splat_t(token, EXT_L2S_MAX))
-                        .bitcast_to_i32()
-                        .any_true()
-                {
-                    f32x4::from_array_t(
-                        token,
-                        extended_fallback::<
-                            T,
-                            4,
-                            false,
-                        >(token, v.to_array(), result.to_array()),
-                    )
-                } else {
-                    result
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended_slice_cfg<
-                T: F32x4Convert,
-                const FALLBACK: bool,
-            >(token: T, values: &mut [f32]) {
-                if !FALLBACK {
-                    fn tail<T: F32x4Convert>(token: T, chunk: [f32; 4]) -> [f32; 4] {
-                        linear_to_srgb_extended_vector_cfg::<
-                            T,
-                            false,
-                        >(token, f32x4::from_array_t(token, chunk))
-                            .to_array()
-                    }
-                    {
-                        let (chunks, remainder) = (values).as_chunks_mut::<4>();
-                        for slot in chunks {
-                            let chunk: [f32; 4] = *slot;
-                            *slot = {
-                                linear_to_srgb_extended_vector_cfg::<
-                                    T,
-                                    false,
-                                >(token, f32x4::from_array_t(token, chunk))
-                                    .to_array()
-                            };
-                        }
-                        if !remainder.is_empty() {
-                            crate::kernels::finish_tail_cold(
-                                remainder,
-                                token,
-                                tail::<T>,
-                            );
-                        }
-                    };
-                    return;
-                }
-                fn slow<T: F32x4Convert>(token: T, chunk: [f32; 4]) -> [f32; 4] {
-                    linear_to_srgb_extended_vector(
-                            token,
-                            f32x4::from_array_t(token, chunk),
-                        )
-                        .to_array()
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<4>();
-                    for slot in chunks {
-                        let chunk: [f32; 4] = *slot;
-                        *slot = match {
-                            try_linear_to_srgb_extended_vector(
-                                    token,
-                                    f32x4::from_array_t(token, chunk),
-                                )
-                                .map(|r| r.to_array())
-                        } {
-                            Some(converted) => converted,
-                            None => {
-                                crate::kernels::slow_chunk_cold(chunk, token, slow::<T>)
-                            }
-                        };
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(remainder, token, slow::<T>);
-                    }
-                };
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended_slice<T: F32x4Convert>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                linear_to_srgb_extended_slice_cfg::<T, true>(token, values);
-            }
-        }
-        pub(crate) mod x8 {
-            use super::*;
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear<T: F32x8Backend>(
-                token: T,
-                srgb: [f32; 8],
-            ) -> [f32; 8] {
-                srgb_to_linear_vector(token, f32x8::from_array_t(token, srgb)).to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_cfg<T: F32x8Backend, const CFG: u32>(
-                token: T,
-                srgb: [f32; 8],
-            ) -> [f32; 8] {
-                srgb_to_linear_vector_cfg::<
-                    T,
-                    CFG,
-                >(token, f32x8::from_array_t(token, srgb))
-                    .to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_slice_cfg<T: F32x8Backend, const CFG: u32>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                fn tail<T: F32x8Backend, const CFG: u32>(
-                    token: T,
-                    chunk: [f32; 8],
-                ) -> [f32; 8] {
-                    srgb_to_linear_cfg::<T, CFG>(token, chunk)
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<8>();
-                    for slot in chunks {
-                        let chunk: [f32; 8] = *slot;
-                        *slot = srgb_to_linear_cfg::<T, CFG>(token, chunk);
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(
-                            remainder,
-                            token,
-                            tail::<T, CFG>,
-                        );
-                    }
-                };
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_slice<T: F32x8Backend>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                srgb_to_linear_slice_cfg::<T, { cfg::SRGB_CLAMPED }>(token, values);
-            }
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_vector<T: F32x8Backend>(
-                token: T,
-                v: f32x8<T>,
-            ) -> f32x8<T> {
-                srgb_to_linear_vector_cfg::<T, { cfg::SRGB_CLAMPED }>(token, v)
-            }
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_vector_cfg<T: F32x8Backend, const CFG: u32>(
-                token: T,
-                v: f32x8<T>,
-            ) -> f32x8<T> {
-                use crate::rational_poly::{S2L_P, S2L_Q};
-                let one = f32x8::<T>::splat_t(token, 1.0);
-                let x = if (CFG & cfg::CLAMP_LO) != 0 {
-                    let zero = f32x8::<T>::zero_t(token);
-                    let lo = if false {
-                        v & v.simd_gt(zero)
-                    } else {
-                        const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                            .non_nan_rhs()
-                            .bits();
-                        v.max_with::<NON_NAN_RHS>(zero)
-                    };
-                    if (CFG & cfg::CLAMP_HI) != 0 { lo.min_fast(one) } else { lo }
-                } else if (CFG & cfg::CLAMP_HI) != 0 {
-                    v.min_fast(one)
-                } else {
-                    v
-                };
-                let linear_result = x * f32x8::<T>::splat_t(token, LINEAR_SCALE);
-                let yp = f32x8::<T>::splat_t(token, S2L_P[4])
-                    .mla(x, f32x8::<T>::splat_t(token, S2L_P[3]));
-                let yp = yp.mla(x, f32x8::<T>::splat_t(token, S2L_P[2]));
-                let yp = yp.mla(x, f32x8::<T>::splat_t(token, S2L_P[1]));
-                let yp = yp.mla(x, f32x8::<T>::splat_t(token, S2L_P[0]));
-                let yq = f32x8::<T>::splat_t(token, S2L_Q[4])
-                    .mla(x, f32x8::<T>::splat_t(token, S2L_Q[3]));
-                let yq = yq.mla(x, f32x8::<T>::splat_t(token, S2L_Q[2]));
-                let yq = yq.mla(x, f32x8::<T>::splat_t(token, S2L_Q[1]));
-                let yq = yq.mla(x, f32x8::<T>::splat_t(token, S2L_Q[0]));
-                let div = yp / yq;
-                let power_result = if (CFG & cfg::POST_DIV_MIN_ONE) != 0 {
-                    div.min(one)
-                } else {
-                    div
-                };
-                let mask = x.simd_le(f32x8::<T>::splat_t(token, SRGB_LINEAR_THRESHOLD));
-                let result = f32x8::<T>::blend(mask, linear_result, power_result);
-                if (CFG & cfg::SNAP_ONE) != 0 {
-                    f32x8::<T>::blend(v.simd_ge(one), one, result)
-                } else {
-                    result
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb<T: F32x8Backend>(
-                token: T,
-                linear: [f32; 8],
-            ) -> [f32; 8] {
-                linear_to_srgb_vector(token, f32x8::from_array_t(token, linear))
-                    .to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_cfg<T: F32x8Backend, const CFG: u32>(
-                token: T,
-                linear: [f32; 8],
-            ) -> [f32; 8] {
-                linear_to_srgb_vector_cfg::<
-                    T,
-                    CFG,
-                >(token, f32x8::from_array_t(token, linear))
-                    .to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_slice_cfg<T: F32x8Backend, const CFG: u32>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                fn tail<T: F32x8Backend, const CFG: u32>(
-                    token: T,
-                    chunk: [f32; 8],
-                ) -> [f32; 8] {
-                    linear_to_srgb_cfg::<T, CFG>(token, chunk)
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<8>();
-                    for slot in chunks {
-                        let chunk: [f32; 8] = *slot;
-                        *slot = linear_to_srgb_cfg::<T, CFG>(token, chunk);
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(
-                            remainder,
-                            token,
-                            tail::<T, CFG>,
-                        );
-                    }
-                };
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_slice<T: F32x8Backend>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                linear_to_srgb_slice_cfg::<T, { cfg::SRGB_CLAMPED }>(token, values);
-            }
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_vector<T: F32x8Backend>(
-                token: T,
-                v: f32x8<T>,
-            ) -> f32x8<T> {
-                linear_to_srgb_vector_cfg::<T, { cfg::SRGB_CLAMPED }>(token, v)
-            }
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_vector_cfg<T: F32x8Backend, const CFG: u32>(
-                token: T,
-                v: f32x8<T>,
-            ) -> f32x8<T> {
-                use crate::rational_poly::{L2S_P, L2S_Q};
-                let one = f32x8::<T>::splat_t(token, 1.0);
-                let clamped = if (CFG & cfg::CLAMP_LO) != 0 {
-                    let zero = f32x8::<T>::zero_t(token);
-                    let lo = if false {
-                        v & v.simd_gt(zero)
-                    } else {
-                        const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                            .non_nan_rhs()
-                            .bits();
-                        v.max_with::<NON_NAN_RHS>(zero)
-                    };
-                    if (CFG & cfg::CLAMP_HI) != 0 { lo.min_fast(one) } else { lo }
-                } else if (CFG & cfg::CLAMP_HI) != 0 {
-                    v.min_fast(one)
-                } else {
-                    v
-                };
-                let linear_result = clamped * f32x8::<T>::splat_t(token, TWELVE_92);
-                let x = clamped.fast_sqrt();
-                let yp = f32x8::<T>::splat_t(token, L2S_P[4])
-                    .mla(x, f32x8::<T>::splat_t(token, L2S_P[3]));
-                let yp = yp.mla(x, f32x8::<T>::splat_t(token, L2S_P[2]));
-                let yp = yp.mla(x, f32x8::<T>::splat_t(token, L2S_P[1]));
-                let yp = yp.mla(x, f32x8::<T>::splat_t(token, L2S_P[0]));
-                let yq = f32x8::<T>::splat_t(token, L2S_Q[4])
-                    .mla(x, f32x8::<T>::splat_t(token, L2S_Q[3]));
-                let yq = yq.mla(x, f32x8::<T>::splat_t(token, L2S_Q[2]));
-                let yq = yq.mla(x, f32x8::<T>::splat_t(token, L2S_Q[1]));
-                let yq = yq.mla(x, f32x8::<T>::splat_t(token, L2S_Q[0]));
-                let div = yp / yq;
-                let power_result = if (CFG & cfg::POST_DIV_MIN_ONE) != 0 {
-                    div.min(one)
-                } else {
-                    div
-                };
-                let mask = clamped.simd_le(f32x8::<T>::splat_t(token, LINEAR_THRESHOLD));
-                let result = f32x8::<T>::blend(mask, linear_result, power_result);
-                if (CFG & cfg::SNAP_ONE) != 0 {
-                    f32x8::<T>::blend(v.simd_ge(one), one, result)
-                } else {
-                    result
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn gamma_to_linear<T: F32x8Convert>(
-                token: T,
-                encoded: [f32; 8],
-                gamma: f32,
-            ) -> [f32; 8] {
-                let v = f32x8::<T>::from_array_t(token, encoded);
-                crate::tf::math::gamma_x8(token, v, gamma).to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn gamma_to_linear_cfg<T: F32x8Convert, const RAILS: bool>(
-                token: T,
-                encoded: [f32; 8],
-                gamma: f32,
-            ) -> [f32; 8] {
-                let v = f32x8::<T>::from_array_t(token, encoded);
-                crate::tf::math::gamma_x8_cfg::<T, RAILS>(token, v, gamma).to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_gamma<T: F32x8Convert>(
-                token: T,
-                linear: [f32; 8],
-                gamma: f32,
-            ) -> [f32; 8] {
-                let v = f32x8::<T>::from_array_t(token, linear);
-                crate::tf::math::gamma_x8(token, v, 1.0 / gamma).to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_gamma_cfg<T: F32x8Convert, const RAILS: bool>(
-                token: T,
-                linear: [f32; 8],
-                gamma: f32,
-            ) -> [f32; 8] {
-                let v = f32x8::<T>::from_array_t(token, linear);
-                crate::tf::math::gamma_x8_cfg::<T, RAILS>(token, v, 1.0 / gamma)
-                    .to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn gamma_to_linear_slice<T: F32x8Convert>(
-                token: T,
-                values: &mut [f32],
-                gamma: f32,
-            ) {
-                crate::tf::math::gamma_slice_x8(token, values, gamma);
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn gamma_to_linear_slice_cfg<T: F32x8Convert, const RAILS: bool>(
-                token: T,
-                values: &mut [f32],
-                gamma: f32,
-            ) {
-                crate::tf::math::gamma_slice_x8_cfg::<T, RAILS>(token, values, gamma);
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_gamma_slice<T: F32x8Convert>(
-                token: T,
-                values: &mut [f32],
-                gamma: f32,
-            ) {
-                crate::tf::math::gamma_slice_x8(token, values, 1.0 / gamma);
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_gamma_slice_cfg<T: F32x8Convert, const RAILS: bool>(
-                token: T,
-                values: &mut [f32],
-                gamma: f32,
-            ) {
-                crate::tf::math::gamma_slice_x8_cfg::<
-                    T,
-                    RAILS,
-                >(token, values, 1.0 / gamma);
-            }
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended_poly<T: F32x8Convert>(
-                token: T,
-                v: f32x8<T>,
-            ) -> (f32x8<T>, f32x8<T>) {
-                use crate::rational_poly::{EXT_S2L_P as P, EXT_S2L_Q as Q};
-                let sign = f32x8::splat_t(token, -0.0);
-                let abs_v = v.abs();
-                let linear_result = abs_v * f32x8::splat_t(token, LINEAR_SCALE);
-                let x = abs_v;
-                let yp = f32x8::splat_t(token, P[6]).mla(x, f32x8::splat_t(token, P[5]));
-                let yp = yp.mla(x, f32x8::splat_t(token, P[4]));
-                let yp = yp.mla(x, f32x8::splat_t(token, P[3]));
-                let yp = yp.mla(x, f32x8::splat_t(token, P[2]));
-                let yp = yp.mla(x, f32x8::splat_t(token, P[1]));
-                let yp = yp.mla(x, f32x8::splat_t(token, P[0]));
-                let yq = f32x8::splat_t(token, Q[6]).mla(x, f32x8::splat_t(token, Q[5]));
-                let yq = yq.mla(x, f32x8::splat_t(token, Q[4]));
-                let yq = yq.mla(x, f32x8::splat_t(token, Q[3]));
-                let yq = yq.mla(x, f32x8::splat_t(token, Q[2]));
-                let yq = yq.mla(x, f32x8::splat_t(token, Q[1]));
-                let yq = yq.mla(x, f32x8::splat_t(token, Q[0]));
-                let power_result = yp / yq;
-                let thresh_mask = abs_v
-                    .simd_lt(f32x8::splat_t(token, SRGB_LINEAR_THRESHOLD));
-                let result = f32x8::blend(thresh_mask, linear_result, power_result);
-                (abs_v, result.abs() | (v & sign))
-            }
-            #[inline(always)]
-            pub(crate) fn try_srgb_to_linear_extended_vector<T: F32x8Convert>(
-                token: T,
-                v: f32x8<T>,
-            ) -> Option<f32x8<T>> {
-                let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
-                if abs_v
-                    .simd_gt(f32x8::splat_t(token, EXT_S2L_MAX))
-                    .bitcast_to_i32()
-                    .any_true()
-                {
-                    None
-                } else {
-                    Some(result)
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended<T: F32x8Convert>(
-                token: T,
-                srgb: [f32; 8],
-            ) -> [f32; 8] {
-                srgb_to_linear_extended_vector(token, f32x8::from_array_t(token, srgb))
-                    .to_array()
-            }
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended_vector<T: F32x8Convert>(
-                token: T,
-                v: f32x8<T>,
-            ) -> f32x8<T> {
-                srgb_to_linear_extended_vector_cfg::<T, true>(token, v)
-            }
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended_vector_cfg<
-                T: F32x8Convert,
-                const FALLBACK: bool,
-            >(token: T, v: f32x8<T>) -> f32x8<T> {
-                let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
-                if FALLBACK
-                    && abs_v
-                        .simd_gt(f32x8::splat_t(token, EXT_S2L_MAX))
-                        .bitcast_to_i32()
-                        .any_true()
-                {
-                    f32x8::from_array_t(
-                        token,
-                        extended_fallback::<
-                            T,
-                            8,
-                            true,
-                        >(token, v.to_array(), result.to_array()),
-                    )
-                } else {
-                    result
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended_slice_cfg<
-                T: F32x8Convert,
-                const FALLBACK: bool,
-            >(token: T, values: &mut [f32]) {
-                if !FALLBACK {
-                    fn tail<T: F32x8Convert>(token: T, chunk: [f32; 8]) -> [f32; 8] {
-                        srgb_to_linear_extended_vector_cfg::<
-                            T,
-                            false,
-                        >(token, f32x8::from_array_t(token, chunk))
-                            .to_array()
-                    }
-                    {
-                        let (chunks, remainder) = (values).as_chunks_mut::<8>();
-                        for slot in chunks {
-                            let chunk: [f32; 8] = *slot;
-                            *slot = {
-                                srgb_to_linear_extended_vector_cfg::<
-                                    T,
-                                    false,
-                                >(token, f32x8::from_array_t(token, chunk))
-                                    .to_array()
-                            };
-                        }
-                        if !remainder.is_empty() {
-                            crate::kernels::finish_tail_cold(
-                                remainder,
-                                token,
-                                tail::<T>,
-                            );
-                        }
-                    };
-                    return;
-                }
-                fn slow<T: F32x8Convert>(token: T, chunk: [f32; 8]) -> [f32; 8] {
-                    srgb_to_linear_extended_vector(
-                            token,
-                            f32x8::from_array_t(token, chunk),
-                        )
-                        .to_array()
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<8>();
-                    for slot in chunks {
-                        let chunk: [f32; 8] = *slot;
-                        *slot = match {
-                            try_srgb_to_linear_extended_vector(
-                                    token,
-                                    f32x8::from_array_t(token, chunk),
-                                )
-                                .map(|r| r.to_array())
-                        } {
-                            Some(converted) => converted,
-                            None => {
-                                crate::kernels::slow_chunk_cold(chunk, token, slow::<T>)
-                            }
-                        };
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(remainder, token, slow::<T>);
-                    }
-                };
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended_slice<T: F32x8Convert>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                srgb_to_linear_extended_slice_cfg::<T, true>(token, values);
-            }
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended_poly<T: F32x8Convert>(
-                token: T,
-                v: f32x8<T>,
-            ) -> (f32x8<T>, f32x8<T>) {
-                use crate::rational_poly::{EXT_L2S_P as P, EXT_L2S_Q as Q};
-                let sign = f32x8::splat_t(token, -0.0);
-                let abs_v = v.abs();
-                let linear_result = abs_v * f32x8::splat_t(token, TWELVE_92);
-                let x = abs_v.fast_sqrt();
-                let yp = f32x8::splat_t(token, P[6]).mla(x, f32x8::splat_t(token, P[5]));
-                let yp = yp.mla(x, f32x8::splat_t(token, P[4]));
-                let yp = yp.mla(x, f32x8::splat_t(token, P[3]));
-                let yp = yp.mla(x, f32x8::splat_t(token, P[2]));
-                let yp = yp.mla(x, f32x8::splat_t(token, P[1]));
-                let yp = yp.mla(x, f32x8::splat_t(token, P[0]));
-                let yq = f32x8::splat_t(token, Q[6]).mla(x, f32x8::splat_t(token, Q[5]));
-                let yq = yq.mla(x, f32x8::splat_t(token, Q[4]));
-                let yq = yq.mla(x, f32x8::splat_t(token, Q[3]));
-                let yq = yq.mla(x, f32x8::splat_t(token, Q[2]));
-                let yq = yq.mla(x, f32x8::splat_t(token, Q[1]));
-                let yq = yq.mla(x, f32x8::splat_t(token, Q[0]));
-                let power_result = yp / yq;
-                let thresh_mask = abs_v.simd_lt(f32x8::splat_t(token, LINEAR_THRESHOLD));
-                let result = f32x8::blend(thresh_mask, linear_result, power_result);
-                (abs_v, result.abs() | (v & sign))
-            }
-            #[inline(always)]
-            pub(crate) fn try_linear_to_srgb_extended_vector<T: F32x8Convert>(
-                token: T,
-                v: f32x8<T>,
-            ) -> Option<f32x8<T>> {
-                let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
-                if abs_v
-                    .simd_gt(f32x8::splat_t(token, EXT_L2S_MAX))
-                    .bitcast_to_i32()
-                    .any_true()
-                {
-                    None
-                } else {
-                    Some(result)
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended<T: F32x8Convert>(
-                token: T,
-                linear: [f32; 8],
-            ) -> [f32; 8] {
-                linear_to_srgb_extended_vector(token, f32x8::from_array_t(token, linear))
-                    .to_array()
-            }
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended_vector<T: F32x8Convert>(
-                token: T,
-                v: f32x8<T>,
-            ) -> f32x8<T> {
-                linear_to_srgb_extended_vector_cfg::<T, true>(token, v)
-            }
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended_vector_cfg<
-                T: F32x8Convert,
-                const FALLBACK: bool,
-            >(token: T, v: f32x8<T>) -> f32x8<T> {
-                let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
-                if FALLBACK
-                    && abs_v
-                        .simd_gt(f32x8::splat_t(token, EXT_L2S_MAX))
-                        .bitcast_to_i32()
-                        .any_true()
-                {
-                    f32x8::from_array_t(
-                        token,
-                        extended_fallback::<
-                            T,
-                            8,
-                            false,
-                        >(token, v.to_array(), result.to_array()),
-                    )
-                } else {
-                    result
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended_slice_cfg<
-                T: F32x8Convert,
-                const FALLBACK: bool,
-            >(token: T, values: &mut [f32]) {
-                if !FALLBACK {
-                    fn tail<T: F32x8Convert>(token: T, chunk: [f32; 8]) -> [f32; 8] {
-                        linear_to_srgb_extended_vector_cfg::<
-                            T,
-                            false,
-                        >(token, f32x8::from_array_t(token, chunk))
-                            .to_array()
-                    }
-                    {
-                        let (chunks, remainder) = (values).as_chunks_mut::<8>();
-                        for slot in chunks {
-                            let chunk: [f32; 8] = *slot;
-                            *slot = {
-                                linear_to_srgb_extended_vector_cfg::<
-                                    T,
-                                    false,
-                                >(token, f32x8::from_array_t(token, chunk))
-                                    .to_array()
-                            };
-                        }
-                        if !remainder.is_empty() {
-                            crate::kernels::finish_tail_cold(
-                                remainder,
-                                token,
-                                tail::<T>,
-                            );
-                        }
-                    };
-                    return;
-                }
-                fn slow<T: F32x8Convert>(token: T, chunk: [f32; 8]) -> [f32; 8] {
-                    linear_to_srgb_extended_vector(
-                            token,
-                            f32x8::from_array_t(token, chunk),
-                        )
-                        .to_array()
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<8>();
-                    for slot in chunks {
-                        let chunk: [f32; 8] = *slot;
-                        *slot = match {
-                            try_linear_to_srgb_extended_vector(
-                                    token,
-                                    f32x8::from_array_t(token, chunk),
-                                )
-                                .map(|r| r.to_array())
-                        } {
-                            Some(converted) => converted,
-                            None => {
-                                crate::kernels::slow_chunk_cold(chunk, token, slow::<T>)
-                            }
-                        };
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(remainder, token, slow::<T>);
-                    }
-                };
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended_slice<T: F32x8Convert>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                linear_to_srgb_extended_slice_cfg::<T, true>(token, values);
-            }
-        }
-        pub(crate) mod x16 {
-            use super::*;
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear<T: F32x16Backend>(
-                token: T,
-                srgb: [f32; 16],
-            ) -> [f32; 16] {
-                srgb_to_linear_vector(token, f32x16::from_array_t(token, srgb))
-                    .to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_cfg<T: F32x16Backend, const CFG: u32>(
-                token: T,
-                srgb: [f32; 16],
-            ) -> [f32; 16] {
-                srgb_to_linear_vector_cfg::<
-                    T,
-                    CFG,
-                >(token, f32x16::from_array_t(token, srgb))
-                    .to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_slice_cfg<T: F32x16Backend, const CFG: u32>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                fn tail<T: F32x16Backend, const CFG: u32>(
-                    token: T,
-                    chunk: [f32; 16],
-                ) -> [f32; 16] {
-                    srgb_to_linear_cfg::<T, CFG>(token, chunk)
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<16>();
-                    for slot in chunks {
-                        let chunk: [f32; 16] = *slot;
-                        *slot = srgb_to_linear_cfg::<T, CFG>(token, chunk);
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(
-                            remainder,
-                            token,
-                            tail::<T, CFG>,
-                        );
-                    }
-                };
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_slice<T: F32x16Backend>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                srgb_to_linear_slice_cfg::<T, { cfg::SRGB_CLAMPED }>(token, values);
-            }
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_vector<T: F32x16Backend>(
-                token: T,
-                v: f32x16<T>,
-            ) -> f32x16<T> {
-                srgb_to_linear_vector_cfg::<T, { cfg::SRGB_CLAMPED }>(token, v)
-            }
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_vector_cfg<T: F32x16Backend, const CFG: u32>(
-                token: T,
-                v: f32x16<T>,
-            ) -> f32x16<T> {
-                use crate::rational_poly::{S2L_P, S2L_Q};
-                let one = f32x16::<T>::splat_t(token, 1.0);
-                let x = if (CFG & cfg::CLAMP_LO) != 0 {
-                    let zero = f32x16::<T>::zero_t(token);
-                    let lo = if false {
-                        v & v.simd_gt(zero)
-                    } else {
-                        const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                            .non_nan_rhs()
-                            .bits();
-                        v.max_with::<NON_NAN_RHS>(zero)
-                    };
-                    if (CFG & cfg::CLAMP_HI) != 0 { lo.min_fast(one) } else { lo }
-                } else if (CFG & cfg::CLAMP_HI) != 0 {
-                    v.min_fast(one)
-                } else {
-                    v
-                };
-                let linear_result = x * f32x16::<T>::splat_t(token, LINEAR_SCALE);
-                let yp = f32x16::<T>::splat_t(token, S2L_P[4])
-                    .mla(x, f32x16::<T>::splat_t(token, S2L_P[3]));
-                let yp = yp.mla(x, f32x16::<T>::splat_t(token, S2L_P[2]));
-                let yp = yp.mla(x, f32x16::<T>::splat_t(token, S2L_P[1]));
-                let yp = yp.mla(x, f32x16::<T>::splat_t(token, S2L_P[0]));
-                let yq = f32x16::<T>::splat_t(token, S2L_Q[4])
-                    .mla(x, f32x16::<T>::splat_t(token, S2L_Q[3]));
-                let yq = yq.mla(x, f32x16::<T>::splat_t(token, S2L_Q[2]));
-                let yq = yq.mla(x, f32x16::<T>::splat_t(token, S2L_Q[1]));
-                let yq = yq.mla(x, f32x16::<T>::splat_t(token, S2L_Q[0]));
-                let div = yp / yq;
-                let power_result = if (CFG & cfg::POST_DIV_MIN_ONE) != 0 {
-                    div.min(one)
-                } else {
-                    div
-                };
-                let mask = x.simd_le(f32x16::<T>::splat_t(token, SRGB_LINEAR_THRESHOLD));
-                let result = f32x16::<T>::blend(mask, linear_result, power_result);
-                if (CFG & cfg::SNAP_ONE) != 0 {
-                    f32x16::<T>::blend(v.simd_ge(one), one, result)
-                } else {
-                    result
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb<T: F32x16Backend>(
-                token: T,
-                linear: [f32; 16],
-            ) -> [f32; 16] {
-                linear_to_srgb_vector(token, f32x16::from_array_t(token, linear))
-                    .to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_cfg<T: F32x16Backend, const CFG: u32>(
-                token: T,
-                linear: [f32; 16],
-            ) -> [f32; 16] {
-                linear_to_srgb_vector_cfg::<
-                    T,
-                    CFG,
-                >(token, f32x16::from_array_t(token, linear))
-                    .to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_slice_cfg<T: F32x16Backend, const CFG: u32>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                fn tail<T: F32x16Backend, const CFG: u32>(
-                    token: T,
-                    chunk: [f32; 16],
-                ) -> [f32; 16] {
-                    linear_to_srgb_cfg::<T, CFG>(token, chunk)
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<16>();
-                    for slot in chunks {
-                        let chunk: [f32; 16] = *slot;
-                        *slot = linear_to_srgb_cfg::<T, CFG>(token, chunk);
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(
-                            remainder,
-                            token,
-                            tail::<T, CFG>,
-                        );
-                    }
-                };
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_slice<T: F32x16Backend>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                linear_to_srgb_slice_cfg::<T, { cfg::SRGB_CLAMPED }>(token, values);
-            }
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_vector<T: F32x16Backend>(
-                token: T,
-                v: f32x16<T>,
-            ) -> f32x16<T> {
-                linear_to_srgb_vector_cfg::<T, { cfg::SRGB_CLAMPED }>(token, v)
-            }
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_vector_cfg<T: F32x16Backend, const CFG: u32>(
-                token: T,
-                v: f32x16<T>,
-            ) -> f32x16<T> {
-                use crate::rational_poly::{L2S_P, L2S_Q};
-                let one = f32x16::<T>::splat_t(token, 1.0);
-                let clamped = if (CFG & cfg::CLAMP_LO) != 0 {
-                    let zero = f32x16::<T>::zero_t(token);
-                    let lo = if false {
-                        v & v.simd_gt(zero)
-                    } else {
-                        const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                            .non_nan_rhs()
-                            .bits();
-                        v.max_with::<NON_NAN_RHS>(zero)
-                    };
-                    if (CFG & cfg::CLAMP_HI) != 0 { lo.min_fast(one) } else { lo }
-                } else if (CFG & cfg::CLAMP_HI) != 0 {
-                    v.min_fast(one)
-                } else {
-                    v
-                };
-                let linear_result = clamped * f32x16::<T>::splat_t(token, TWELVE_92);
-                let x = clamped.fast_sqrt();
-                let yp = f32x16::<T>::splat_t(token, L2S_P[4])
-                    .mla(x, f32x16::<T>::splat_t(token, L2S_P[3]));
-                let yp = yp.mla(x, f32x16::<T>::splat_t(token, L2S_P[2]));
-                let yp = yp.mla(x, f32x16::<T>::splat_t(token, L2S_P[1]));
-                let yp = yp.mla(x, f32x16::<T>::splat_t(token, L2S_P[0]));
-                let yq = f32x16::<T>::splat_t(token, L2S_Q[4])
-                    .mla(x, f32x16::<T>::splat_t(token, L2S_Q[3]));
-                let yq = yq.mla(x, f32x16::<T>::splat_t(token, L2S_Q[2]));
-                let yq = yq.mla(x, f32x16::<T>::splat_t(token, L2S_Q[1]));
-                let yq = yq.mla(x, f32x16::<T>::splat_t(token, L2S_Q[0]));
-                let div = yp / yq;
-                let power_result = if (CFG & cfg::POST_DIV_MIN_ONE) != 0 {
-                    div.min(one)
-                } else {
-                    div
-                };
-                let mask = clamped
-                    .simd_le(f32x16::<T>::splat_t(token, LINEAR_THRESHOLD));
-                let result = f32x16::<T>::blend(mask, linear_result, power_result);
-                if (CFG & cfg::SNAP_ONE) != 0 {
-                    f32x16::<T>::blend(v.simd_ge(one), one, result)
-                } else {
-                    result
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn gamma_to_linear<T: F32x16Convert>(
-                token: T,
-                encoded: [f32; 16],
-                gamma: f32,
-            ) -> [f32; 16] {
-                let v = f32x16::<T>::from_array_t(token, encoded);
-                crate::tf::math::gamma_x16(token, v, gamma).to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn gamma_to_linear_cfg<T: F32x16Convert, const RAILS: bool>(
-                token: T,
-                encoded: [f32; 16],
-                gamma: f32,
-            ) -> [f32; 16] {
-                let v = f32x16::<T>::from_array_t(token, encoded);
-                crate::tf::math::gamma_x16_cfg::<T, RAILS>(token, v, gamma).to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_gamma<T: F32x16Convert>(
-                token: T,
-                linear: [f32; 16],
-                gamma: f32,
-            ) -> [f32; 16] {
-                let v = f32x16::<T>::from_array_t(token, linear);
-                crate::tf::math::gamma_x16(token, v, 1.0 / gamma).to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_gamma_cfg<T: F32x16Convert, const RAILS: bool>(
-                token: T,
-                linear: [f32; 16],
-                gamma: f32,
-            ) -> [f32; 16] {
-                let v = f32x16::<T>::from_array_t(token, linear);
-                crate::tf::math::gamma_x16_cfg::<T, RAILS>(token, v, 1.0 / gamma)
-                    .to_array()
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn gamma_to_linear_slice<T: F32x16Convert>(
-                token: T,
-                values: &mut [f32],
-                gamma: f32,
-            ) {
-                crate::tf::math::gamma_slice_x16(token, values, gamma);
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn gamma_to_linear_slice_cfg<T: F32x16Convert, const RAILS: bool>(
-                token: T,
-                values: &mut [f32],
-                gamma: f32,
-            ) {
-                crate::tf::math::gamma_slice_x16_cfg::<T, RAILS>(token, values, gamma);
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_gamma_slice<T: F32x16Convert>(
-                token: T,
-                values: &mut [f32],
-                gamma: f32,
-            ) {
-                crate::tf::math::gamma_slice_x16(token, values, 1.0 / gamma);
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_gamma_slice_cfg<T: F32x16Convert, const RAILS: bool>(
-                token: T,
-                values: &mut [f32],
-                gamma: f32,
-            ) {
-                crate::tf::math::gamma_slice_x16_cfg::<
-                    T,
-                    RAILS,
-                >(token, values, 1.0 / gamma);
-            }
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended_poly<T: F32x16Convert>(
-                token: T,
-                v: f32x16<T>,
-            ) -> (f32x16<T>, f32x16<T>) {
-                use crate::rational_poly::{EXT_S2L_P as P, EXT_S2L_Q as Q};
-                let sign = f32x16::splat_t(token, -0.0);
-                let abs_v = v.abs();
-                let linear_result = abs_v * f32x16::splat_t(token, LINEAR_SCALE);
-                let x = abs_v;
-                let yp = f32x16::splat_t(token, P[6])
-                    .mla(x, f32x16::splat_t(token, P[5]));
-                let yp = yp.mla(x, f32x16::splat_t(token, P[4]));
-                let yp = yp.mla(x, f32x16::splat_t(token, P[3]));
-                let yp = yp.mla(x, f32x16::splat_t(token, P[2]));
-                let yp = yp.mla(x, f32x16::splat_t(token, P[1]));
-                let yp = yp.mla(x, f32x16::splat_t(token, P[0]));
-                let yq = f32x16::splat_t(token, Q[6])
-                    .mla(x, f32x16::splat_t(token, Q[5]));
-                let yq = yq.mla(x, f32x16::splat_t(token, Q[4]));
-                let yq = yq.mla(x, f32x16::splat_t(token, Q[3]));
-                let yq = yq.mla(x, f32x16::splat_t(token, Q[2]));
-                let yq = yq.mla(x, f32x16::splat_t(token, Q[1]));
-                let yq = yq.mla(x, f32x16::splat_t(token, Q[0]));
-                let power_result = yp / yq;
-                let thresh_mask = abs_v
-                    .simd_lt(f32x16::splat_t(token, SRGB_LINEAR_THRESHOLD));
-                let result = f32x16::blend(thresh_mask, linear_result, power_result);
-                (abs_v, result.abs() | (v & sign))
-            }
-            #[inline(always)]
-            pub(crate) fn try_srgb_to_linear_extended_vector<T: F32x16Convert>(
-                token: T,
-                v: f32x16<T>,
-            ) -> Option<f32x16<T>> {
-                let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
-                if abs_v
-                    .simd_gt(f32x16::splat_t(token, EXT_S2L_MAX))
-                    .bitcast_to_i32()
-                    .any_true()
-                {
-                    None
-                } else {
-                    Some(result)
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended<T: F32x16Convert>(
-                token: T,
-                srgb: [f32; 16],
-            ) -> [f32; 16] {
-                srgb_to_linear_extended_vector(token, f32x16::from_array_t(token, srgb))
-                    .to_array()
-            }
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended_vector<T: F32x16Convert>(
-                token: T,
-                v: f32x16<T>,
-            ) -> f32x16<T> {
-                srgb_to_linear_extended_vector_cfg::<T, true>(token, v)
-            }
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended_vector_cfg<
-                T: F32x16Convert,
-                const FALLBACK: bool,
-            >(token: T, v: f32x16<T>) -> f32x16<T> {
-                let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
-                if FALLBACK
-                    && abs_v
-                        .simd_gt(f32x16::splat_t(token, EXT_S2L_MAX))
-                        .bitcast_to_i32()
-                        .any_true()
-                {
-                    f32x16::from_array_t(
-                        token,
-                        extended_fallback::<
-                            T,
-                            16,
-                            true,
-                        >(token, v.to_array(), result.to_array()),
-                    )
-                } else {
-                    result
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended_slice_cfg<
-                T: F32x16Convert,
-                const FALLBACK: bool,
-            >(token: T, values: &mut [f32]) {
-                if !FALLBACK {
-                    fn tail<T: F32x16Convert>(token: T, chunk: [f32; 16]) -> [f32; 16] {
-                        srgb_to_linear_extended_vector_cfg::<
-                            T,
-                            false,
-                        >(token, f32x16::from_array_t(token, chunk))
-                            .to_array()
-                    }
-                    {
-                        let (chunks, remainder) = (values).as_chunks_mut::<16>();
-                        for slot in chunks {
-                            let chunk: [f32; 16] = *slot;
-                            *slot = {
-                                srgb_to_linear_extended_vector_cfg::<
-                                    T,
-                                    false,
-                                >(token, f32x16::from_array_t(token, chunk))
-                                    .to_array()
-                            };
-                        }
-                        if !remainder.is_empty() {
-                            crate::kernels::finish_tail_cold(
-                                remainder,
-                                token,
-                                tail::<T>,
-                            );
-                        }
-                    };
-                    return;
-                }
-                fn slow<T: F32x16Convert>(token: T, chunk: [f32; 16]) -> [f32; 16] {
-                    srgb_to_linear_extended_vector(
-                            token,
-                            f32x16::from_array_t(token, chunk),
-                        )
-                        .to_array()
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<16>();
-                    for slot in chunks {
-                        let chunk: [f32; 16] = *slot;
-                        *slot = match {
-                            try_srgb_to_linear_extended_vector(
-                                    token,
-                                    f32x16::from_array_t(token, chunk),
-                                )
-                                .map(|r| r.to_array())
-                        } {
-                            Some(converted) => converted,
-                            None => {
-                                crate::kernels::slow_chunk_cold(chunk, token, slow::<T>)
-                            }
-                        };
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(remainder, token, slow::<T>);
-                    }
-                };
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn srgb_to_linear_extended_slice<T: F32x16Convert>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                srgb_to_linear_extended_slice_cfg::<T, true>(token, values);
-            }
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended_poly<T: F32x16Convert>(
-                token: T,
-                v: f32x16<T>,
-            ) -> (f32x16<T>, f32x16<T>) {
-                use crate::rational_poly::{EXT_L2S_P as P, EXT_L2S_Q as Q};
-                let sign = f32x16::splat_t(token, -0.0);
-                let abs_v = v.abs();
-                let linear_result = abs_v * f32x16::splat_t(token, TWELVE_92);
-                let x = abs_v.fast_sqrt();
-                let yp = f32x16::splat_t(token, P[6])
-                    .mla(x, f32x16::splat_t(token, P[5]));
-                let yp = yp.mla(x, f32x16::splat_t(token, P[4]));
-                let yp = yp.mla(x, f32x16::splat_t(token, P[3]));
-                let yp = yp.mla(x, f32x16::splat_t(token, P[2]));
-                let yp = yp.mla(x, f32x16::splat_t(token, P[1]));
-                let yp = yp.mla(x, f32x16::splat_t(token, P[0]));
-                let yq = f32x16::splat_t(token, Q[6])
-                    .mla(x, f32x16::splat_t(token, Q[5]));
-                let yq = yq.mla(x, f32x16::splat_t(token, Q[4]));
-                let yq = yq.mla(x, f32x16::splat_t(token, Q[3]));
-                let yq = yq.mla(x, f32x16::splat_t(token, Q[2]));
-                let yq = yq.mla(x, f32x16::splat_t(token, Q[1]));
-                let yq = yq.mla(x, f32x16::splat_t(token, Q[0]));
-                let power_result = yp / yq;
-                let thresh_mask = abs_v
-                    .simd_lt(f32x16::splat_t(token, LINEAR_THRESHOLD));
-                let result = f32x16::blend(thresh_mask, linear_result, power_result);
-                (abs_v, result.abs() | (v & sign))
-            }
-            #[inline(always)]
-            pub(crate) fn try_linear_to_srgb_extended_vector<T: F32x16Convert>(
-                token: T,
-                v: f32x16<T>,
-            ) -> Option<f32x16<T>> {
-                let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
-                if abs_v
-                    .simd_gt(f32x16::splat_t(token, EXT_L2S_MAX))
-                    .bitcast_to_i32()
-                    .any_true()
-                {
-                    None
-                } else {
-                    Some(result)
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended<T: F32x16Convert>(
-                token: T,
-                linear: [f32; 16],
-            ) -> [f32; 16] {
-                linear_to_srgb_extended_vector(
-                        token,
-                        f32x16::from_array_t(token, linear),
-                    )
-                    .to_array()
-            }
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended_vector<T: F32x16Convert>(
-                token: T,
-                v: f32x16<T>,
-            ) -> f32x16<T> {
-                linear_to_srgb_extended_vector_cfg::<T, true>(token, v)
-            }
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended_vector_cfg<
-                T: F32x16Convert,
-                const FALLBACK: bool,
-            >(token: T, v: f32x16<T>) -> f32x16<T> {
-                let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
-                if FALLBACK
-                    && abs_v
-                        .simd_gt(f32x16::splat_t(token, EXT_L2S_MAX))
-                        .bitcast_to_i32()
-                        .any_true()
-                {
-                    f32x16::from_array_t(
-                        token,
-                        extended_fallback::<
-                            T,
-                            16,
-                            false,
-                        >(token, v.to_array(), result.to_array()),
-                    )
-                } else {
-                    result
-                }
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended_slice_cfg<
-                T: F32x16Convert,
-                const FALLBACK: bool,
-            >(token: T, values: &mut [f32]) {
-                if !FALLBACK {
-                    fn tail<T: F32x16Convert>(token: T, chunk: [f32; 16]) -> [f32; 16] {
-                        linear_to_srgb_extended_vector_cfg::<
-                            T,
-                            false,
-                        >(token, f32x16::from_array_t(token, chunk))
-                            .to_array()
-                    }
-                    {
-                        let (chunks, remainder) = (values).as_chunks_mut::<16>();
-                        for slot in chunks {
-                            let chunk: [f32; 16] = *slot;
-                            *slot = {
-                                linear_to_srgb_extended_vector_cfg::<
-                                    T,
-                                    false,
-                                >(token, f32x16::from_array_t(token, chunk))
-                                    .to_array()
-                            };
-                        }
-                        if !remainder.is_empty() {
-                            crate::kernels::finish_tail_cold(
-                                remainder,
-                                token,
-                                tail::<T>,
-                            );
-                        }
-                    };
-                    return;
-                }
-                fn slow<T: F32x16Convert>(token: T, chunk: [f32; 16]) -> [f32; 16] {
-                    linear_to_srgb_extended_vector(
-                            token,
-                            f32x16::from_array_t(token, chunk),
-                        )
-                        .to_array()
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<16>();
-                    for slot in chunks {
-                        let chunk: [f32; 16] = *slot;
-                        *slot = match {
-                            try_linear_to_srgb_extended_vector(
-                                    token,
-                                    f32x16::from_array_t(token, chunk),
-                                )
-                                .map(|r| r.to_array())
-                        } {
-                            Some(converted) => converted,
-                            None => {
-                                crate::kernels::slow_chunk_cold(chunk, token, slow::<T>)
-                            }
-                        };
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(remainder, token, slow::<T>);
-                    }
-                };
-            }
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn linear_to_srgb_extended_slice<T: F32x16Convert>(
-                token: T,
-                values: &mut [f32],
-            ) {
-                linear_to_srgb_extended_slice_cfg::<T, true>(token, values);
-            }
-        }
-    }
-    pub(crate) mod x16 {
-        //! Private 16-lane kernels used by the canonical CPU-feature entry points.
-        use archmage::attune;
-        use archmage::X64V4Token;
-        use magetypes::simd::v4::f32x16 as mt_f32x16;
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
-        )]
-        #[inline]
-        /// Convert 16 sRGB values to linear. Input clamped to \[0, 1\].
-        ///
-        /// The `X64V4Token` parameter proves AVX-512 support at compile time.
-        /// Call from inside an `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn srgb_to_linear_v4(
-            token: X64V4Token,
-            srgb: [f32; 16],
-        ) -> [f32; 16] {
-            super::float::x16::srgb_to_linear(token, srgb)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
-        )]
-        #[inline]
-        /// Convert 16 linear values to sRGB. Input clamped to \[0, 1\].
-        ///
-        /// The `X64V4Token` parameter proves AVX-512 support at compile time.
-        /// Call from inside an `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn linear_to_srgb_v4(
-            token: X64V4Token,
-            linear: [f32; 16],
-        ) -> [f32; 16] {
-            super::float::x16::linear_to_srgb(token, linear)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
-        )]
-        #[inline]
-        /// Convert 16 gamma-encoded values to linear. Input clamped to \[0, 1\].
-        ///
-        /// The `X64V4Token` parameter proves AVX-512 support at compile time.
-        /// Call from inside an `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn gamma_to_linear_v4(
-            token: X64V4Token,
-            encoded: [f32; 16],
-            gamma: f32,
-        ) -> [f32; 16] {
-            super::float::x16::gamma_to_linear(token, encoded, gamma)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
-        )]
-        #[inline]
-        /// Convert 16 linear values to gamma-encoded. Input clamped to \[0, 1\].
-        ///
-        /// The `X64V4Token` parameter proves AVX-512 support at compile time.
-        /// Call from inside an `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn linear_to_gamma_v4(
-            token: X64V4Token,
-            linear: [f32; 16],
-            gamma: f32,
-        ) -> [f32; 16] {
-            super::float::x16::linear_to_gamma(token, linear, gamma)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
-        )]
-        #[inline]
-        /// Convert 16 sRGB u8 values to linear f32 via 256-entry LUT.
-        ///
-        /// Pure table lookup — no math. The 1KB table fits in L1 cache.
-        ///
-        /// The `X64V4Token` parameter proves AVX-512 support at compile time.
-        /// Call from inside an `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn srgb_u8_to_linear_v4(
-            _token: X64V4Token,
-            srgb: [u8; 16],
-        ) -> [f32; 16] {
-            let lut = crate::const_luts::linear_table_8();
-            [
-                lut[srgb[0] as usize],
-                lut[srgb[1] as usize],
-                lut[srgb[2] as usize],
-                lut[srgb[3] as usize],
-                lut[srgb[4] as usize],
-                lut[srgb[5] as usize],
-                lut[srgb[6] as usize],
-                lut[srgb[7] as usize],
-                lut[srgb[8] as usize],
-                lut[srgb[9] as usize],
-                lut[srgb[10] as usize],
-                lut[srgb[11] as usize],
-                lut[srgb[12] as usize],
-                lut[srgb[13] as usize],
-                lut[srgb[14] as usize],
-                lut[srgb[15] as usize],
-            ]
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
-        )]
-        #[inline]
-        /// Convert sRGB u8 values to linear f32 using 16-wide LUT lookup.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn srgb_u8_to_linear_slice_v4(
-            _token: X64V4Token,
-            input: &[u8],
-            output: &mut [f32],
-        ) {
-            {
-                match (&input.len(), &output.len()) {
-                    (left_val, right_val) => {
-                        if !(*left_val == *right_val) {
-                            let kind = ::core::panicking::AssertKind::Eq;
-                            ::core::panicking::assert_failed(
-                                kind,
-                                &*left_val,
-                                &*right_val,
-                                ::core::option::Option::None,
-                            );
-                        }
-                    }
-                }
-            };
-            let lut = crate::const_luts::linear_table_8();
-            let (in_chunks, in_remainder) = input.as_chunks::<16>();
-            let (out_chunks, out_remainder) = output.as_chunks_mut::<16>();
-            for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-                *out = srgb_u8_to_linear_v4(_token, *inp);
-            }
-            for (inp, out) in in_remainder.iter().zip(out_remainder.iter_mut()) {
-                *out = lut[*inp as usize];
-            }
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
-        )]
-        #[inline]
-        /// Convert 16 linear f32 values to sRGB u8 via LUT. Input clamped to \[0, 1\].
-        ///
-        /// Uses a 4096-entry const LUT with bitmask indexing (`& 0xFFF`) for
-        /// provably safe bounds. SIMD accelerates the clamp and scale; lookups
-        /// are scalar from an L1-resident 4KB table.
-        ///
-        /// The `X64V4Token` parameter proves AVX-512 support at compile time.
-        /// Call from inside an `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn linear_to_srgb_u8_v4(
-            token: X64V4Token,
-            linear: [f32; 16],
-        ) -> [u8; 16] {
-            const TRUNC: u32 = magetypes::numerics::IntConvert::new()
-                .trunc()
-                .in_range()
-                .bits();
-            let v = mt_f32x16::from_array_t(token, linear);
-            let zero = mt_f32x16::zero_t(token);
-            let one = mt_f32x16::splat_t(token, 1.0);
-            let clamped = if false {
-                v & v.simd_gt(zero)
+        #[inline(always)]
+        pub(crate) fn srgb_to_linear_vector_cfg<
+            V: SimdF32<N>,
+            const N: usize,
+            const CFG: u32,
+        >(token: V::Token, v: V) -> V {
+            let one = V::splat(token, 1.0);
+            let x = if (CFG & cfg::CLAMP_LO) != 0 {
+                let lo = v.floor_zero();
+                if (CFG & cfg::CLAMP_HI) != 0 { lo.min_fast(one) } else { lo }
+            } else if (CFG & cfg::CLAMP_HI) != 0 {
+                v.min_fast(one)
             } else {
-                const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                    .non_nan_rhs()
-                    .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
-            let scaled = clamped * mt_f32x16::splat_t(token, 4095.0)
-                + mt_f32x16::splat_t(token, 0.5);
-            let idx = (scaled.to_i32_with::<TRUNC>()
-                & magetypes::simd::generic::i32x16::splat_t(token, 0xFFF))
-                .to_array();
-            let lut = crate::const_luts::linear_to_srgb_u8();
-            [
-                lut[idx[0] as u32 as usize],
-                lut[idx[1] as u32 as usize],
-                lut[idx[2] as u32 as usize],
-                lut[idx[3] as u32 as usize],
-                lut[idx[4] as u32 as usize],
-                lut[idx[5] as u32 as usize],
-                lut[idx[6] as u32 as usize],
-                lut[idx[7] as u32 as usize],
-                lut[idx[8] as u32 as usize],
-                lut[idx[9] as u32 as usize],
-                lut[idx[10] as u32 as usize],
-                lut[idx[11] as u32 as usize],
-                lut[idx[12] as u32 as usize],
-                lut[idx[13] as u32 as usize],
-                lut[idx[14] as u32 as usize],
-                lut[idx[15] as u32 as usize],
-            ]
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
-        )]
-        #[inline]
-        /// Convert sRGB f32 values to linear in-place using 16-wide SIMD.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn srgb_to_linear_slice_v4(token: X64V4Token, values: &mut [f32]) {
-            super::float::x16::srgb_to_linear_slice(token, values);
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
-        )]
-        #[inline]
-        /// Convert linear f32 values to sRGB in-place using 16-wide SIMD.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn linear_to_srgb_slice_v4(token: X64V4Token, values: &mut [f32]) {
-            super::float::x16::linear_to_srgb_slice(token, values);
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
-        )]
-        #[inline]
-        /// Convert gamma-encoded f32 values to linear in-place using 16-wide SIMD.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn gamma_to_linear_slice_v4(
-            token: X64V4Token,
-            values: &mut [f32],
-            gamma: f32,
-        ) {
-            super::float::x16::gamma_to_linear_slice(token, values, gamma);
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
-        )]
-        #[inline]
-        /// Convert linear f32 values to gamma-encoded in-place using 16-wide SIMD.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn linear_to_gamma_slice_v4(
-            token: X64V4Token,
-            values: &mut [f32],
-            gamma: f32,
-        ) {
-            super::float::x16::linear_to_gamma_slice(token, values, gamma);
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
-        )]
-        #[inline]
-        /// Convert linear f32 values to sRGB u8 using 16-wide SIMD + LUT.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn linear_to_srgb_u8_slice_v4(
-            token: X64V4Token,
-            input: &[f32],
-            output: &mut [u8],
-        ) {
-            {
-                match (&input.len(), &output.len()) {
-                    (left_val, right_val) => {
-                        if !(*left_val == *right_val) {
-                            let kind = ::core::panicking::AssertKind::Eq;
-                            ::core::panicking::assert_failed(
-                                kind,
-                                &*left_val,
-                                &*right_val,
-                                ::core::option::Option::None,
-                            );
-                        }
-                    }
-                }
+                v
             };
-            let (in_chunks, in_remainder) = input.as_chunks::<16>();
-            let (out_chunks, out_remainder) = output.as_chunks_mut::<16>();
-            for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-                *out = linear_to_srgb_u8_v4(token, *inp);
-            }
-            for (inp, out) in in_remainder.iter().zip(out_remainder.iter_mut()) {
-                *out = crate::scalar::linear_to_srgb_u8(*inp);
-            }
-        }
-    }
-    pub(crate) mod x4 {
-        //! Private 4-lane kernels used by the canonical CPU-feature entry points.
-        use super::float::x4::{
-            gamma_to_linear as gamma_to_linear_core,
-            linear_to_gamma as linear_to_gamma_core,
-            linear_to_srgb as linear_to_srgb_core, srgb_to_linear as srgb_to_linear_core,
-        };
-        use archmage::attune;
-        use archmage::X64V3Token;
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 4 sRGB values to linear. Input clamped to \[0, 1\].
-        ///
-        /// The `X64V3Token` parameter proves AVX2+FMA support at compile time.
-        /// Uses 128-bit SSE registers (VEX-encoded) within the AVX2+FMA context.
-        /// Call from inside an `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn srgb_to_linear_v3(token: X64V3Token, srgb: [f32; 4]) -> [f32; 4] {
-            srgb_to_linear_core(token, srgb)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 4 linear values to sRGB. Input clamped to \[0, 1\].
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn linear_to_srgb_v3(
-            token: X64V3Token,
-            linear: [f32; 4],
-        ) -> [f32; 4] {
-            linear_to_srgb_core(token, linear)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 4 sRGB values to linear without clamping (extended range).
-        ///
-        /// 6/6 rational polynomial fitted to \[0, 8\]. sampled max 8 ULP in \[0,1\], u16-safe to ~4.2.
-        pub(crate) fn srgb_to_linear_extended_v3(
-            token: ::archmage::X64V3Token,
-            srgb: [f32; 4],
-        ) -> [f32; 4] {
-            super::float::x4::srgb_to_linear_extended(token, srgb)
-        }
-        #[inline]
-        /// Convert 4 sRGB values to linear without clamping (extended range).
-        ///
-        /// 6/6 rational polynomial fitted to \[0, 8\]. sampled max 8 ULP in \[0,1\], u16-safe to ~4.2.
-        pub(crate) fn srgb_to_linear_extended_scalar(
-            token: ::archmage::ScalarToken,
-            srgb: [f32; 4],
-        ) -> [f32; 4] {
-            super::float::x4::srgb_to_linear_extended(token, srgb)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 4 linear values to sRGB without clamping (extended range).
-        ///
-        /// 6/6 rational polynomial fitted on √x to \[0, 64\]. sampled max 7 ULP in \[0,1\], u16-safe to 64.
-        pub(crate) fn linear_to_srgb_extended_v3(
-            token: ::archmage::X64V3Token,
-            linear: [f32; 4],
-        ) -> [f32; 4] {
-            super::float::x4::linear_to_srgb_extended(token, linear)
-        }
-        #[inline]
-        /// Convert 4 linear values to sRGB without clamping (extended range).
-        ///
-        /// 6/6 rational polynomial fitted on √x to \[0, 64\]. sampled max 7 ULP in \[0,1\], u16-safe to 64.
-        pub(crate) fn linear_to_srgb_extended_scalar(
-            token: ::archmage::ScalarToken,
-            linear: [f32; 4],
-        ) -> [f32; 4] {
-            super::float::x4::linear_to_srgb_extended(token, linear)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 4 gamma-encoded values to linear. Input clamped to \[0, 1\].
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn gamma_to_linear_v3(
-            token: X64V3Token,
-            encoded: [f32; 4],
-            gamma: f32,
-        ) -> [f32; 4] {
-            gamma_to_linear_core(token, encoded, gamma)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 4 linear values to gamma-encoded. Input clamped to \[0, 1\].
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn linear_to_gamma_v3(
-            token: X64V3Token,
-            linear: [f32; 4],
-            gamma: f32,
-        ) -> [f32; 4] {
-            linear_to_gamma_core(token, linear, gamma)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert sRGB f32 values to linear in-place using 4-wide SSE SIMD.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn srgb_to_linear_slice_v3(token: X64V3Token, values: &mut [f32]) {
-            super::float::x4::srgb_to_linear_slice(token, values);
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert linear f32 values to sRGB in-place using 4-wide SSE SIMD.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn linear_to_srgb_slice_v3(token: X64V3Token, values: &mut [f32]) {
-            super::float::x4::linear_to_srgb_slice(token, values);
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert gamma-encoded f32 values to linear in-place using 4-wide SSE SIMD.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn gamma_to_linear_slice_v3(
-            token: X64V3Token,
-            values: &mut [f32],
-            gamma: f32,
-        ) {
-            super::float::x4::gamma_to_linear_slice(token, values, gamma);
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert linear f32 values to gamma-encoded in-place using 4-wide SSE SIMD.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn linear_to_gamma_slice_v3(
-            token: X64V3Token,
-            values: &mut [f32],
-            gamma: f32,
-        ) {
-            super::float::x4::linear_to_gamma_slice(token, values, gamma);
-        }
-    }
-    pub(crate) mod x8 {
-        //! Private 8-lane kernels used by the canonical CPU-feature entry points.
-        use crate::tf::polynomial::Mla;
-        use archmage::attune;
-        use archmage::X64V3Token;
-        use magetypes::simd::f32x8 as mt_f32x8;
-        use magetypes::simd::generic::f32x8 as gen_f32x8;
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 8 sRGB values to linear. Input clamped to \[0, 1\].
-        ///
-        /// The `X64V3Token` parameter proves AVX2+FMA support at compile time.
-        /// Call from inside an `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn srgb_to_linear_v3(token: X64V3Token, srgb: [f32; 8]) -> [f32; 8] {
-            super::float::x8::srgb_to_linear(token, srgb)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 8 linear values to sRGB. Input clamped to \[0, 1\].
-        ///
-        /// The `X64V3Token` parameter proves AVX2+FMA support at compile time.
-        /// Call from inside an `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn linear_to_srgb_v3(
-            token: X64V3Token,
-            linear: [f32; 8],
-        ) -> [f32; 8] {
-            super::float::x8::linear_to_srgb(token, linear)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 8 sRGB values to linear without clamping (extended range).
-        ///
-        /// Uses abs+sign with a 6/6 rational polynomial fitted to \[0, 8\].
-        /// Sampled max 8 ULP in \[0,1\], u16-safe to |encoded| ≤ 6.18, u8-safe to 8.0.
-        /// Pure SIMD — no per-lane branching or scalar fallback.
-        pub(crate) fn srgb_to_linear_extended_v3(
-            token: X64V3Token,
-            srgb: [f32; 8],
-        ) -> [f32; 8] {
-            super::float::x8::srgb_to_linear_extended(token, srgb)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 8 linear values to sRGB without clamping (extended range).
-        ///
-        /// Uses abs+sign with a 6/6 rational polynomial fitted on √x to \[0, 64\].
-        /// Sampled max 7 ULP in \[0,1\], u16-safe across the full \[0, 64\] domain.
-        /// Pure SIMD — no per-lane branching or scalar fallback.
-        pub(crate) fn linear_to_srgb_extended_v3(
-            token: X64V3Token,
-            linear: [f32; 8],
-        ) -> [f32; 8] {
-            super::float::x8::linear_to_srgb_extended(token, linear)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 8 gamma-encoded values to linear. Input clamped to \[0, 1\].
-        ///
-        /// The `X64V3Token` parameter proves AVX2+FMA support at compile time.
-        /// Call from inside an `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn gamma_to_linear_v3(
-            token: X64V3Token,
-            encoded: [f32; 8],
-            gamma: f32,
-        ) -> [f32; 8] {
-            super::float::x8::gamma_to_linear(token, encoded, gamma)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 8 linear values to gamma-encoded. Input clamped to \[0, 1\].
-        ///
-        /// The `X64V3Token` parameter proves AVX2+FMA support at compile time.
-        /// Call from inside an `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn linear_to_gamma_v3(
-            token: X64V3Token,
-            linear: [f32; 8],
-            gamma: f32,
-        ) -> [f32; 8] {
-            super::float::x8::linear_to_gamma(token, linear, gamma)
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 8 sRGB u8 values to linear f32 via 256-entry LUT.
-        ///
-        /// Pure table lookup — no math. The 1KB table fits in L1 cache.
-        /// The token is accepted for API consistency; the operation itself
-        /// is scalar lookups assembled into an array.
-        ///
-        /// The `X64V3Token` parameter proves AVX2+FMA support at compile time.
-        /// Call from inside an `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn srgb_u8_to_linear_v3(
-            _token: X64V3Token,
-            srgb: [u8; 8],
-        ) -> [f32; 8] {
-            let lut = crate::const_luts::linear_table_8();
-            [
-                lut[srgb[0] as usize],
-                lut[srgb[1] as usize],
-                lut[srgb[2] as usize],
-                lut[srgb[3] as usize],
-                lut[srgb[4] as usize],
-                lut[srgb[5] as usize],
-                lut[srgb[6] as usize],
-                lut[srgb[7] as usize],
-            ]
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert sRGB u8 values to linear f32 using 8-wide LUT lookup.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn srgb_u8_to_linear_slice_v3(
-            _token: X64V3Token,
-            input: &[u8],
-            output: &mut [f32],
-        ) {
-            {
-                match (&input.len(), &output.len()) {
-                    (left_val, right_val) => {
-                        if !(*left_val == *right_val) {
-                            let kind = ::core::panicking::AssertKind::Eq;
-                            ::core::panicking::assert_failed(
-                                kind,
-                                &*left_val,
-                                &*right_val,
-                                ::core::option::Option::None,
-                            );
-                        }
-                    }
-                }
+            let linear_result = x * V::splat(token, LINEAR_SCALE);
+            let yp = eval_poly(token, x, S2L_P);
+            let yq = eval_poly(token, x, S2L_Q);
+            let div = yp / yq;
+            let power_result = if (CFG & cfg::POST_DIV_MIN_ONE) != 0 {
+                div.min_val(one)
+            } else {
+                div
             };
-            let lut = crate::const_luts::linear_table_8();
-            let (in_chunks, in_remainder) = input.as_chunks::<8>();
-            let (out_chunks, out_remainder) = output.as_chunks_mut::<8>();
-            for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-                *out = [
-                    lut[inp[0] as usize],
-                    lut[inp[1] as usize],
-                    lut[inp[2] as usize],
-                    lut[inp[3] as usize],
-                    lut[inp[4] as usize],
-                    lut[inp[5] as usize],
-                    lut[inp[6] as usize],
-                    lut[inp[7] as usize],
-                ];
-            }
-            for (inp, out) in in_remainder.iter().zip(out_remainder.iter_mut()) {
-                *out = lut[*inp as usize];
+            let mask = x.simd_le(V::splat(token, SRGB_LINEAR_THRESHOLD));
+            let result = V::blend(mask, linear_result, power_result);
+            if (CFG & cfg::SNAP_ONE) != 0 {
+                V::blend(v.simd_ge(one), one, result)
+            } else {
+                result
             }
         }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 8 sRGB u16 values to linear f32 via rational polynomial.
-        ///
-        /// Pure SIMD — no LUT, no cache footprint. Normalizes u16 to [0, 1] via
-        /// `*(1.0/65535.0)` and applies the C0-continuous `S2L_P/Q` rational
-        /// polynomial. Boundary values (0, 65535) map exactly to (0.0, 1.0).
-        ///
-        /// The `#[magetypes(...)]` macro generates `_v3`, `_neon`, `_wasm128`
-        /// variants from this single body; f32x8 is native on V3 and polyfills
-        /// to 2×f32x4 on NEON / WASM128 (fully inlined). Call from inside an
-        /// `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn srgb_u16_to_linear_v3(
-            token: ::archmage::X64V3Token,
-            srgb: [u16; 8],
-        ) -> [f32; 8] {
-            #[allow(non_camel_case_types)]
-            type f32x8 = gen_f32x8<::archmage::X64V3Token>;
-            let mut f = [0.0f32; 8];
-            for i in 0..8 {
-                f[i] = srgb[i] as f32;
-            }
-            let v = f32x8::from_array_t(token, f) * f32x8::splat_t(token, 1.0 / 65535.0);
-            super::float::x8::srgb_to_linear_vector_cfg::<
-                _,
-                { super::float::cfg::SRGB_UNIT_NONNEG },
-            >(token, v)
+        #[inline(always)]
+        pub(crate) fn srgb_to_linear_vector<V: SimdF32<N>, const N: usize>(
+            token: V::Token,
+            v: V,
+        ) -> V {
+            srgb_to_linear_vector_cfg::<V, N, { cfg::SRGB_CLAMPED }>(token, v)
+        }
+        #[inline(always)]
+        pub(crate) fn srgb_to_linear_cfg<V: SimdF32<N>, const N: usize, const CFG: u32>(
+            token: V::Token,
+            srgb: [f32; N],
+        ) -> [f32; N] {
+            srgb_to_linear_vector_cfg::<V, N, CFG>(token, V::from_array(token, srgb))
                 .to_array()
         }
-        #[inline]
-        /// Convert 8 sRGB u16 values to linear f32 via rational polynomial.
-        ///
-        /// Pure SIMD — no LUT, no cache footprint. Normalizes u16 to [0, 1] via
-        /// `*(1.0/65535.0)` and applies the C0-continuous `S2L_P/Q` rational
-        /// polynomial. Boundary values (0, 65535) map exactly to (0.0, 1.0).
-        ///
-        /// The `#[magetypes(...)]` macro generates `_v3`, `_neon`, `_wasm128`
-        /// variants from this single body; f32x8 is native on V3 and polyfills
-        /// to 2×f32x4 on NEON / WASM128 (fully inlined). Call from inside an
-        /// `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn srgb_u16_to_linear_scalar(
-            token: ::archmage::ScalarToken,
-            srgb: [u16; 8],
-        ) -> [f32; 8] {
-            #[allow(non_camel_case_types)]
-            type f32x8 = gen_f32x8<::archmage::ScalarToken>;
-            let mut f = [0.0f32; 8];
-            for i in 0..8 {
-                f[i] = srgb[i] as f32;
-            }
-            let v = f32x8::from_array_t(token, f) * f32x8::splat_t(token, 1.0 / 65535.0);
-            super::float::x8::srgb_to_linear_vector_cfg::<
-                _,
-                { super::float::cfg::SRGB_UNIT_NONNEG },
-            >(token, v)
-                .to_array()
+        #[allow(dead_code)]
+        #[inline(always)]
+        pub(crate) fn srgb_to_linear<V: SimdF32<N>, const N: usize>(
+            token: V::Token,
+            srgb: [f32; N],
+        ) -> [f32; N] {
+            srgb_to_linear_cfg::<V, N, { cfg::SRGB_CLAMPED }>(token, srgb)
         }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 8 linear f32 values to sRGB u8 via LUT. Input clamped to \[0, 1\].
-        ///
-        /// Uses a 4096-entry const LUT with bitmask indexing (`& 0xFFF`) for
-        /// provably safe bounds. SIMD accelerates the clamp and scale; lookups
-        /// are scalar from an L1-resident 4KB table.
-        ///
-        /// The `X64V3Token` parameter proves AVX2+FMA support at compile time.
-        /// Call from inside an `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn linear_to_srgb_u8_v3(
-            token: X64V3Token,
-            linear: [f32; 8],
-        ) -> [u8; 8] {
-            const TRUNC: u32 = magetypes::numerics::IntConvert::new()
-                .trunc()
-                .in_range()
-                .bits();
-            let v = mt_f32x8::from_array_t(token, linear);
-            let zero = mt_f32x8::zero_t(token);
-            let one = mt_f32x8::splat_t(token, 1.0);
-            let clamped = if false {
-                v & v.simd_gt(zero)
-            } else {
-                const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                    .non_nan_rhs()
-                    .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
-            let scaled = clamped * mt_f32x8::splat_t(token, 4095.0)
-                + mt_f32x8::splat_t(token, 0.5);
-            let idx = (scaled.to_i32_with::<TRUNC>()
-                & magetypes::simd::i32x8::splat_t(token, 0xFFF))
-                .to_array();
-            let lut = crate::const_luts::linear_to_srgb_u8();
-            [
-                lut[idx[0] as u32 as usize],
-                lut[idx[1] as u32 as usize],
-                lut[idx[2] as u32 as usize],
-                lut[idx[3] as u32 as usize],
-                lut[idx[4] as u32 as usize],
-                lut[idx[5] as u32 as usize],
-                lut[idx[6] as u32 as usize],
-                lut[idx[7] as u32 as usize],
-            ]
+        fn srgb_to_linear_tail<V: SimdF32<N>, const N: usize, const CFG: u32>(
+            token: V::Token,
+            chunk: [f32; N],
+        ) -> [f32; N] {
+            srgb_to_linear_cfg::<V, N, CFG>(token, chunk)
         }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert 8 linear f32 values to sRGB u16 via rational polynomial.
-        ///
-        /// Pure SIMD — no LUT, no cache footprint. Clamps to [0, 1], applies the
-        /// C0-continuous `L2S_P/Q` rational polynomial on √x, then scales by
-        /// 65535 + 0.5 and truncates to u16. Perfect roundtrip with the decode
-        /// polynomial. Inputs ≥ 1.0 map to 65535 bit-exact; inputs ≤ 0.0 map to 0.
-        ///
-        /// The `#[magetypes(...)]` macro generates `_v3`, `_neon`, `_wasm128`
-        /// variants from this single body; f32x8 is native on V3 and polyfills
-        /// to 2×f32x4 on NEON / WASM128 (fully inlined). Call from inside an
-        /// `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn linear_to_srgb_u16_v3(
-            token: ::archmage::X64V3Token,
-            linear: [f32; 8],
-        ) -> [u16; 8] {
-            const TRUNC: u32 = magetypes::numerics::IntConvert::new()
-                .trunc()
-                .in_range()
-                .bits();
-            #[allow(non_camel_case_types)]
-            type f32x8 = gen_f32x8<::archmage::X64V3Token>;
-            let v = f32x8::from_array_t(token, linear);
-            let srgb = super::float::x8::linear_to_srgb_vector(token, v);
-            let scaled = srgb
-                .mla(f32x8::splat_t(token, 65535.0), f32x8::splat_t(token, 0.5));
-            let idx = scaled.to_i32_with::<TRUNC>().to_array();
-            [
-                idx[0] as u16,
-                idx[1] as u16,
-                idx[2] as u16,
-                idx[3] as u16,
-                idx[4] as u16,
-                idx[5] as u16,
-                idx[6] as u16,
-                idx[7] as u16,
-            ]
-        }
-        #[inline]
-        /// Convert 8 linear f32 values to sRGB u16 via rational polynomial.
-        ///
-        /// Pure SIMD — no LUT, no cache footprint. Clamps to [0, 1], applies the
-        /// C0-continuous `L2S_P/Q` rational polynomial on √x, then scales by
-        /// 65535 + 0.5 and truncates to u16. Perfect roundtrip with the decode
-        /// polynomial. Inputs ≥ 1.0 map to 65535 bit-exact; inputs ≤ 0.0 map to 0.
-        ///
-        /// The `#[magetypes(...)]` macro generates `_v3`, `_neon`, `_wasm128`
-        /// variants from this single body; f32x8 is native on V3 and polyfills
-        /// to 2×f32x4 on NEON / WASM128 (fully inlined). Call from inside an
-        /// `#[arcane]` function for zero-overhead inlining.
-        pub(crate) fn linear_to_srgb_u16_scalar(
-            token: ::archmage::ScalarToken,
-            linear: [f32; 8],
-        ) -> [u16; 8] {
-            const TRUNC: u32 = magetypes::numerics::IntConvert::new()
-                .trunc()
-                .in_range()
-                .bits();
-            #[allow(non_camel_case_types)]
-            type f32x8 = gen_f32x8<::archmage::ScalarToken>;
-            let v = f32x8::from_array_t(token, linear);
-            let srgb = super::float::x8::linear_to_srgb_vector(token, v);
-            let scaled = srgb
-                .mla(f32x8::splat_t(token, 65535.0), f32x8::splat_t(token, 0.5));
-            let idx = scaled.to_i32_with::<TRUNC>().to_array();
-            [
-                idx[0] as u16,
-                idx[1] as u16,
-                idx[2] as u16,
-                idx[3] as u16,
-                idx[4] as u16,
-                idx[5] as u16,
-                idx[6] as u16,
-                idx[7] as u16,
-            ]
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert sRGB f32 values to linear in-place using 8-wide SIMD.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn srgb_to_linear_slice_v3(token: X64V3Token, values: &mut [f32]) {
-            super::float::x8::srgb_to_linear_slice(token, values);
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert linear f32 values to sRGB in-place using 8-wide SIMD.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn linear_to_srgb_slice_v3(token: X64V3Token, values: &mut [f32]) {
-            super::float::x8::linear_to_srgb_slice(token, values);
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert sRGB f32 values to linear in-place (extended range, no clamping).
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn srgb_to_linear_extended_slice_v3(
-            token: X64V3Token,
-            values: &mut [f32],
-        ) {
-            super::float::x8::srgb_to_linear_extended_slice(token, values);
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert linear f32 values to sRGB in-place (extended range, no clamping).
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn linear_to_srgb_extended_slice_v3(
-            token: X64V3Token,
-            values: &mut [f32],
-        ) {
-            super::float::x8::linear_to_srgb_extended_slice(token, values);
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert gamma-encoded f32 values to linear in-place using 8-wide SIMD.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn gamma_to_linear_slice_v3(
-            token: X64V3Token,
-            values: &mut [f32],
-            gamma: f32,
-        ) {
-            super::float::x8::gamma_to_linear_slice(token, values, gamma);
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert linear f32 values to gamma-encoded in-place using 8-wide SIMD.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn linear_to_gamma_slice_v3(
-            token: X64V3Token,
-            values: &mut [f32],
-            gamma: f32,
-        ) {
-            super::float::x8::linear_to_gamma_slice(token, values, gamma);
-        }
-        #[target_feature(
-            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-        )]
-        #[inline]
-        /// Convert linear f32 values to sRGB u8 using 8-wide SIMD + LUT.
-        ///
-        /// Token parameter proves CPU support. Call from `#[arcane]` context.
-        pub(crate) fn linear_to_srgb_u8_slice_v3(
-            token: X64V3Token,
-            input: &[f32],
-            output: &mut [u8],
-        ) {
+        #[inline(always)]
+        pub(crate) fn srgb_to_linear_slice_cfg<
+            V: SimdF32<N>,
+            const N: usize,
+            const CFG: u32,
+        >(token: V::Token, values: &mut [f32]) {
             {
-                match (&input.len(), &output.len()) {
-                    (left_val, right_val) => {
-                        if !(*left_val == *right_val) {
-                            let kind = ::core::panicking::AssertKind::Eq;
-                            ::core::panicking::assert_failed(
-                                kind,
-                                &*left_val,
-                                &*right_val,
-                                ::core::option::Option::None,
-                            );
-                        }
-                    }
+                let (chunks, remainder) = (values).as_chunks_mut::<N>();
+                for slot in chunks {
+                    let chunk: [f32; N] = *slot;
+                    *slot = srgb_to_linear_cfg::<V, N, CFG>(token, chunk);
+                }
+                if !remainder.is_empty() {
+                    crate::kernels::finish_tail_cold(
+                        remainder,
+                        token,
+                        srgb_to_linear_tail::<V, N, CFG>,
+                    );
                 }
             };
-            let (in_chunks, in_remainder) = input.as_chunks::<8>();
-            let (out_chunks, out_remainder) = output.as_chunks_mut::<8>();
-            for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-                *out = linear_to_srgb_u8_v3(token, *inp);
+        }
+        #[inline(always)]
+        pub(crate) fn srgb_to_linear_slice<V: SimdF32<N>, const N: usize>(
+            token: V::Token,
+            values: &mut [f32],
+        ) {
+            srgb_to_linear_slice_cfg::<V, N, { cfg::SRGB_CLAMPED }>(token, values);
+        }
+        #[inline(always)]
+        pub(crate) fn linear_to_srgb_vector_cfg<
+            V: SimdF32<N>,
+            const N: usize,
+            const CFG: u32,
+        >(token: V::Token, v: V) -> V {
+            let one = V::splat(token, 1.0);
+            let clamped = if (CFG & cfg::CLAMP_LO) != 0 {
+                let lo = v.floor_zero();
+                if (CFG & cfg::CLAMP_HI) != 0 { lo.min_fast(one) } else { lo }
+            } else if (CFG & cfg::CLAMP_HI) != 0 {
+                v.min_fast(one)
+            } else {
+                v
+            };
+            let linear_result = clamped * V::splat(token, TWELVE_92);
+            let x = clamped.fast_sqrt();
+            let yp = eval_poly(token, x, L2S_P);
+            let yq = eval_poly(token, x, L2S_Q);
+            let div = yp / yq;
+            let power_result = if (CFG & cfg::POST_DIV_MIN_ONE) != 0 {
+                div.min_val(one)
+            } else {
+                div
+            };
+            let mask = clamped.simd_le(V::splat(token, LINEAR_THRESHOLD));
+            let result = V::blend(mask, linear_result, power_result);
+            if (CFG & cfg::SNAP_ONE) != 0 {
+                V::blend(v.simd_ge(one), one, result)
+            } else {
+                result
             }
-            for (inp, out) in in_remainder.iter().zip(out_remainder.iter_mut()) {
-                *out = crate::scalar::linear_to_srgb_u8(*inp);
+        }
+        #[inline(always)]
+        pub(crate) fn linear_to_srgb_vector<V: SimdF32<N>, const N: usize>(
+            token: V::Token,
+            v: V,
+        ) -> V {
+            linear_to_srgb_vector_cfg::<V, N, { cfg::SRGB_CLAMPED }>(token, v)
+        }
+        #[inline(always)]
+        pub(crate) fn linear_to_srgb_cfg<V: SimdF32<N>, const N: usize, const CFG: u32>(
+            token: V::Token,
+            linear: [f32; N],
+        ) -> [f32; N] {
+            linear_to_srgb_vector_cfg::<V, N, CFG>(token, V::from_array(token, linear))
+                .to_array()
+        }
+        #[allow(dead_code)]
+        #[inline(always)]
+        pub(crate) fn linear_to_srgb<V: SimdF32<N>, const N: usize>(
+            token: V::Token,
+            linear: [f32; N],
+        ) -> [f32; N] {
+            linear_to_srgb_cfg::<V, N, { cfg::SRGB_CLAMPED }>(token, linear)
+        }
+        fn linear_to_srgb_tail<V: SimdF32<N>, const N: usize, const CFG: u32>(
+            token: V::Token,
+            chunk: [f32; N],
+        ) -> [f32; N] {
+            linear_to_srgb_cfg::<V, N, CFG>(token, chunk)
+        }
+        #[inline(always)]
+        pub(crate) fn linear_to_srgb_slice_cfg<
+            V: SimdF32<N>,
+            const N: usize,
+            const CFG: u32,
+        >(token: V::Token, values: &mut [f32]) {
+            {
+                let (chunks, remainder) = (values).as_chunks_mut::<N>();
+                for slot in chunks {
+                    let chunk: [f32; N] = *slot;
+                    *slot = linear_to_srgb_cfg::<V, N, CFG>(token, chunk);
+                }
+                if !remainder.is_empty() {
+                    crate::kernels::finish_tail_cold(
+                        remainder,
+                        token,
+                        linear_to_srgb_tail::<V, N, CFG>,
+                    );
+                }
+            };
+        }
+        #[inline(always)]
+        pub(crate) fn linear_to_srgb_slice<V: SimdF32<N>, const N: usize>(
+            token: V::Token,
+            values: &mut [f32],
+        ) {
+            linear_to_srgb_slice_cfg::<V, N, { cfg::SRGB_CLAMPED }>(token, values);
+        }
+        #[allow(dead_code)]
+        #[inline(always)]
+        pub(crate) fn gamma_to_linear<V: SimdF32Mask<N>, const N: usize>(
+            token: V::Token,
+            encoded: [f32; N],
+            gamma: f32,
+        ) -> [f32; N] {
+            crate::tf::math::gamma_vec::<
+                V,
+                N,
+            >(token, V::from_array(token, encoded), gamma)
+                .to_array()
+        }
+        #[allow(dead_code)]
+        #[inline(always)]
+        pub(crate) fn gamma_to_linear_cfg<
+            V: SimdF32Mask<N>,
+            const N: usize,
+            const RAILS: bool,
+        >(token: V::Token, encoded: [f32; N], gamma: f32) -> [f32; N] {
+            crate::tf::math::gamma_vec_cfg::<
+                V,
+                N,
+                RAILS,
+            >(token, V::from_array(token, encoded), gamma)
+                .to_array()
+        }
+        #[allow(dead_code)]
+        #[inline(always)]
+        pub(crate) fn linear_to_gamma<V: SimdF32Mask<N>, const N: usize>(
+            token: V::Token,
+            linear: [f32; N],
+            gamma: f32,
+        ) -> [f32; N] {
+            gamma_to_linear::<V, N>(token, linear, 1.0 / gamma)
+        }
+        #[allow(dead_code)]
+        #[inline(always)]
+        pub(crate) fn linear_to_gamma_cfg<
+            V: SimdF32Mask<N>,
+            const N: usize,
+            const RAILS: bool,
+        >(token: V::Token, linear: [f32; N], gamma: f32) -> [f32; N] {
+            gamma_to_linear_cfg::<V, N, RAILS>(token, linear, 1.0 / gamma)
+        }
+        #[inline(always)]
+        pub(crate) fn gamma_to_linear_slice<V: SimdF32Mask<N>, const N: usize>(
+            token: V::Token,
+            values: &mut [f32],
+            gamma: f32,
+        ) {
+            crate::tf::math::gamma_slice::<V, N>(token, values, gamma);
+        }
+        #[allow(dead_code)]
+        #[inline(always)]
+        pub(crate) fn gamma_to_linear_slice_cfg<
+            V: SimdF32Mask<N>,
+            const N: usize,
+            const RAILS: bool,
+        >(token: V::Token, values: &mut [f32], gamma: f32) {
+            crate::tf::math::gamma_slice_cfg::<V, N, RAILS>(token, values, gamma);
+        }
+        #[allow(dead_code)]
+        #[inline(always)]
+        pub(crate) fn linear_to_gamma_slice<V: SimdF32Mask<N>, const N: usize>(
+            token: V::Token,
+            values: &mut [f32],
+            gamma: f32,
+        ) {
+            gamma_to_linear_slice::<V, N>(token, values, 1.0 / gamma);
+        }
+        #[allow(dead_code)]
+        #[inline(always)]
+        pub(crate) fn linear_to_gamma_slice_cfg<
+            V: SimdF32Mask<N>,
+            const N: usize,
+            const RAILS: bool,
+        >(token: V::Token, values: &mut [f32], gamma: f32) {
+            gamma_to_linear_slice_cfg::<V, N, RAILS>(token, values, 1.0 / gamma);
+        }
+        #[inline(always)]
+        fn srgb_to_linear_extended_poly<V: SimdF32Mask<N>, const N: usize>(
+            token: V::Token,
+            v: V,
+        ) -> (V, V) {
+            let sign = V::splat(token, -0.0);
+            let abs_v = v.abs();
+            let linear_result = abs_v * V::splat(token, LINEAR_SCALE);
+            let yp = eval_poly(token, abs_v, EXT_S2L_P);
+            let yq = eval_poly(token, abs_v, EXT_S2L_Q);
+            let power_result = yp / yq;
+            let thresh_mask = abs_v.simd_lt(V::splat(token, SRGB_LINEAR_THRESHOLD));
+            let result = V::blend(thresh_mask, linear_result, power_result);
+            (abs_v, result.abs() | (v & sign))
+        }
+        #[inline(always)]
+        pub(crate) fn try_srgb_to_linear_extended_vector<
+            V: SimdF32Mask<N>,
+            const N: usize,
+        >(token: V::Token, v: V) -> Option<V> {
+            let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
+            if abs_v.simd_gt(V::splat(token, EXT_S2L_MAX)).any_true() {
+                None
+            } else {
+                Some(result)
             }
         }
-    }
-    /// A slice tail padded to one vector block, or `None` for an empty tail.
-    ///
-    /// Tails run through the same kernel as the body, so a value converts to the same bits
-    /// wherever it sits in a slice and however a row is split.
-    #[allow(dead_code)]
-    #[inline(always)]
-    pub(crate) fn tail_block<const N: usize>(tail: &[f32]) -> Option<[f32; N]> {
-        if tail.is_empty() {
-            return None;
+        #[inline(always)]
+        pub(crate) fn srgb_to_linear_extended_vector_cfg<
+            V: SimdF32Mask<N>,
+            const N: usize,
+            const FALLBACK: bool,
+        >(token: V::Token, v: V) -> V {
+            let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
+            if FALLBACK && abs_v.simd_gt(V::splat(token, EXT_S2L_MAX)).any_true() {
+                V::from_array(
+                    token,
+                    extended_fallback::<
+                        V::Token,
+                        N,
+                        true,
+                    >(token, v.to_array(), result.to_array()),
+                )
+            } else {
+                result
+            }
         }
-        let mut block = [0.0; N];
-        block[..tail.len()].copy_from_slice(tail);
-        Some(block)
-    }
-    /// Apply one array kernel to full blocks and one padded tail (scalar helper).
-    #[inline(always)]
-    pub(crate) fn map_slice<const N: usize>(
-        values: &mut [f32],
-        mut convert: impl FnMut([f32; N]) -> [f32; N],
-    ) {
-        let (chunks, remainder) = values.as_chunks_mut::<N>();
-        for chunk in chunks {
-            *chunk = convert(*chunk);
+        #[inline(always)]
+        pub(crate) fn srgb_to_linear_extended_vector<V: SimdF32Mask<N>, const N: usize>(
+            token: V::Token,
+            v: V,
+        ) -> V {
+            srgb_to_linear_extended_vector_cfg::<V, N, true>(token, v)
         }
-        if !remainder.is_empty() {
-            let mut block = [0.0; N];
-            block[..remainder.len()].copy_from_slice(remainder);
-            let converted = convert(block);
-            remainder.copy_from_slice(&converted[..remainder.len()]);
+        #[inline(always)]
+        pub(crate) fn srgb_to_linear_extended<V: SimdF32Mask<N>, const N: usize>(
+            token: V::Token,
+            srgb: [f32; N],
+        ) -> [f32; N] {
+            srgb_to_linear_extended_vector(token, V::from_array(token, srgb)).to_array()
+        }
+        fn srgb_to_linear_extended_tail<
+            V: SimdF32Mask<N>,
+            const N: usize,
+            const FALLBACK: bool,
+        >(token: V::Token, chunk: [f32; N]) -> [f32; N] {
+            srgb_to_linear_extended_vector_cfg::<
+                V,
+                N,
+                FALLBACK,
+            >(token, V::from_array(token, chunk))
+                .to_array()
+        }
+        #[inline(always)]
+        pub(crate) fn srgb_to_linear_extended_slice_cfg<
+            V: SimdF32Mask<N>,
+            const N: usize,
+            const FALLBACK: bool,
+        >(token: V::Token, values: &mut [f32]) {
+            if !FALLBACK {
+                {
+                    let (chunks, remainder) = (values).as_chunks_mut::<N>();
+                    for slot in chunks {
+                        let chunk: [f32; N] = *slot;
+                        *slot = srgb_to_linear_extended_vector_cfg::<
+                            V,
+                            N,
+                            false,
+                        >(token, V::from_array(token, chunk))
+                            .to_array();
+                    }
+                    if !remainder.is_empty() {
+                        crate::kernels::finish_tail_cold(
+                            remainder,
+                            token,
+                            srgb_to_linear_extended_tail::<V, N, false>,
+                        );
+                    }
+                };
+                return;
+            }
+            {
+                let (chunks, remainder) = (values).as_chunks_mut::<N>();
+                for slot in chunks {
+                    let chunk: [f32; N] = *slot;
+                    *slot = match try_srgb_to_linear_extended_vector::<
+                        V,
+                        N,
+                    >(token, V::from_array(token, chunk))
+                        .map(V::to_array)
+                    {
+                        Some(converted) => converted,
+                        None => {
+                            crate::kernels::slow_chunk_cold(
+                                chunk,
+                                token,
+                                srgb_to_linear_extended_tail::<V, N, true>,
+                            )
+                        }
+                    };
+                }
+                if !remainder.is_empty() {
+                    crate::kernels::finish_tail_cold(
+                        remainder,
+                        token,
+                        srgb_to_linear_extended_tail::<V, N, true>,
+                    );
+                }
+            };
+        }
+        #[inline(always)]
+        pub(crate) fn srgb_to_linear_extended_slice<V: SimdF32Mask<N>, const N: usize>(
+            token: V::Token,
+            values: &mut [f32],
+        ) {
+            srgb_to_linear_extended_slice_cfg::<V, N, true>(token, values);
+        }
+        #[inline(always)]
+        fn linear_to_srgb_extended_poly<V: SimdF32Mask<N>, const N: usize>(
+            token: V::Token,
+            v: V,
+        ) -> (V, V) {
+            let sign = V::splat(token, -0.0);
+            let abs_v = v.abs();
+            let linear_result = abs_v * V::splat(token, TWELVE_92);
+            let x = abs_v.fast_sqrt();
+            let yp = eval_poly(token, x, EXT_L2S_P);
+            let yq = eval_poly(token, x, EXT_L2S_Q);
+            let power_result = yp / yq;
+            let thresh_mask = abs_v.simd_lt(V::splat(token, LINEAR_THRESHOLD));
+            let result = V::blend(thresh_mask, linear_result, power_result);
+            (abs_v, result.abs() | (v & sign))
+        }
+        #[inline(always)]
+        pub(crate) fn try_linear_to_srgb_extended_vector<
+            V: SimdF32Mask<N>,
+            const N: usize,
+        >(token: V::Token, v: V) -> Option<V> {
+            let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
+            if abs_v.simd_gt(V::splat(token, EXT_L2S_MAX)).any_true() {
+                None
+            } else {
+                Some(result)
+            }
+        }
+        #[inline(always)]
+        pub(crate) fn linear_to_srgb_extended_vector_cfg<
+            V: SimdF32Mask<N>,
+            const N: usize,
+            const FALLBACK: bool,
+        >(token: V::Token, v: V) -> V {
+            let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
+            if FALLBACK && abs_v.simd_gt(V::splat(token, EXT_L2S_MAX)).any_true() {
+                V::from_array(
+                    token,
+                    extended_fallback::<
+                        V::Token,
+                        N,
+                        false,
+                    >(token, v.to_array(), result.to_array()),
+                )
+            } else {
+                result
+            }
+        }
+        #[inline(always)]
+        pub(crate) fn linear_to_srgb_extended_vector<V: SimdF32Mask<N>, const N: usize>(
+            token: V::Token,
+            v: V,
+        ) -> V {
+            linear_to_srgb_extended_vector_cfg::<V, N, true>(token, v)
+        }
+        #[inline(always)]
+        pub(crate) fn linear_to_srgb_extended<V: SimdF32Mask<N>, const N: usize>(
+            token: V::Token,
+            linear: [f32; N],
+        ) -> [f32; N] {
+            linear_to_srgb_extended_vector(token, V::from_array(token, linear))
+                .to_array()
+        }
+        fn linear_to_srgb_extended_tail<
+            V: SimdF32Mask<N>,
+            const N: usize,
+            const FALLBACK: bool,
+        >(token: V::Token, chunk: [f32; N]) -> [f32; N] {
+            linear_to_srgb_extended_vector_cfg::<
+                V,
+                N,
+                FALLBACK,
+            >(token, V::from_array(token, chunk))
+                .to_array()
+        }
+        #[inline(always)]
+        pub(crate) fn linear_to_srgb_extended_slice_cfg<
+            V: SimdF32Mask<N>,
+            const N: usize,
+            const FALLBACK: bool,
+        >(token: V::Token, values: &mut [f32]) {
+            if !FALLBACK {
+                {
+                    let (chunks, remainder) = (values).as_chunks_mut::<N>();
+                    for slot in chunks {
+                        let chunk: [f32; N] = *slot;
+                        *slot = linear_to_srgb_extended_vector_cfg::<
+                            V,
+                            N,
+                            false,
+                        >(token, V::from_array(token, chunk))
+                            .to_array();
+                    }
+                    if !remainder.is_empty() {
+                        crate::kernels::finish_tail_cold(
+                            remainder,
+                            token,
+                            linear_to_srgb_extended_tail::<V, N, false>,
+                        );
+                    }
+                };
+                return;
+            }
+            {
+                let (chunks, remainder) = (values).as_chunks_mut::<N>();
+                for slot in chunks {
+                    let chunk: [f32; N] = *slot;
+                    *slot = match try_linear_to_srgb_extended_vector::<
+                        V,
+                        N,
+                    >(token, V::from_array(token, chunk))
+                        .map(V::to_array)
+                    {
+                        Some(converted) => converted,
+                        None => {
+                            crate::kernels::slow_chunk_cold(
+                                chunk,
+                                token,
+                                linear_to_srgb_extended_tail::<V, N, true>,
+                            )
+                        }
+                    };
+                }
+                if !remainder.is_empty() {
+                    crate::kernels::finish_tail_cold(
+                        remainder,
+                        token,
+                        linear_to_srgb_extended_tail::<V, N, true>,
+                    );
+                }
+            };
+        }
+        #[inline(always)]
+        pub(crate) fn linear_to_srgb_extended_slice<V: SimdF32Mask<N>, const N: usize>(
+            token: V::Token,
+            values: &mut [f32],
+        ) {
+            linear_to_srgb_extended_slice_cfg::<V, N, true>(token, values);
         }
     }
     #[cold]
@@ -2946,19 +689,4 @@ mod kernels {
         slow(ctx, chunk);
     }
     pub(crate) use map_rgba_slice_try_inline;
-    /// Preserve per-sample fused scalar loops and relaxed-WASM padded vector tails.
-    #[inline(always)]
-    pub(crate) fn scalar_slice<const N: usize>(
-        values: &mut [f32],
-        vector: impl FnMut([f32; N]) -> [f32; N],
-        mut fused: impl FnMut(f32) -> f32,
-    ) {
-        if crate::tf::polynomial::USE_FUSED_MATH {
-            for value in values {
-                *value = fused(*value);
-            }
-        } else {
-            map_slice::<N>(values, vector);
-        }
-    }
 }

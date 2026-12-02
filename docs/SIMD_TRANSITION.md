@@ -13,11 +13,12 @@ new: target_features::x8::srgb_to_linear_v3(values)
 
 The caller still needs matching target features. A runtime check alone does not establish a native compiler context; use a feature function or an archmage entry point. Native E0133 is a context diagnostic, not an instruction to insert an unsafe block. WASM validates SIMD when loading the module and permits ordinary safe calls. See [the API's calling-context example and complete feature sets](../src/target_features/mod.rs).
 
-The 0.6.13 compatibility release keeps legacy signatures callable and
-deprecated. The next breaking release will remove `tokens`, including the
-public x16 entry points and token re-exports. The x16 numerical kernels remain internal
-to dispatched conversions. Arrays can cross the ABI in memory, so inspect
-assembly and measure call overhead when composing kernels.
+The 0.6.13 compatibility release kept legacy signatures callable and
+deprecated. Version 0.7.1 removes `tokens` (including public `x16` entry points
+and token re-exports), `tf`, `alt`, `unsafe_simd`, and the deprecated `tf_*`
+aliases. The x16 numerical kernels remain internal to dispatched conversions.
+Arrays can cross the ABI in memory, so inspect assembly and measure call
+overhead when composing kernels.
 
 Validation recipes: `just verify-target-features`, `just verify-target-features-native-v4`, `just verify-target-features-portable`, `just api-doc-check`, and `just check-target-features-surface`. Required-tier runs fail when their specified tier is unavailable. Snapshots alone are insufficient: inspect bare token reexports and architecture-gated declarations too.
 
