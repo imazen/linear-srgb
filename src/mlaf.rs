@@ -1,138 +1,67 @@
-//! Fused multiply-add abstraction with compile-time hardware detection.
-//!
-//! When FMA is available (x86 with FMA feature or ARM64 NEON), uses single-cycle
-//! hardware FMA instructions. Otherwise falls back to separate multiply+add.
+//! Single-rounding arithmetic and hardware square-root helpers for formula and LUT paths.
 
-#[cfg(any(
-    all(
-        any(target_arch = "x86", target_arch = "x86_64"),
-        target_feature = "fma"
-    ),
-    all(target_arch = "aarch64", target_feature = "neon")
-))]
-use num_traits::MulAdd;
+use magetypes::scalar::F32ScalarBackend;
+pub(crate) use magetypes::scalar::{mul_add_fused_f32 as fmla_f32, mul_add_fused_f64 as fmla_f64};
 
-/// Computes `acc + a * b` using FMA when available.
-///
-/// # Hardware Detection
-/// - x86/x86_64 with FMA feature: uses `_mm_fmadd_*` intrinsics via `MulAdd`
-/// - aarch64 with NEON: uses `vfma*` intrinsics via `MulAdd`
-/// - Otherwise: falls back to `acc + a * b`
-#[cfg(any(
-    all(
-        any(target_arch = "x86", target_arch = "x86_64"),
-        target_feature = "fma"
-    ),
-    all(target_arch = "aarch64", target_feature = "neon")
-))]
 #[inline(always)]
-pub fn mlaf<T: MulAdd<T, Output = T>>(acc: T, a: T, b: T) -> T {
-    MulAdd::mul_add(a, b, acc)
-}
-
-/// Computes `acc + a * b` (fallback without hardware FMA).
-#[cfg(not(any(
-    all(
-        any(target_arch = "x86", target_arch = "x86_64"),
-        target_feature = "fma"
-    ),
-    all(target_arch = "aarch64", target_feature = "neon")
-)))]
-#[inline(always)]
-pub fn mlaf<T: core::ops::Add<Output = T> + core::ops::Mul<Output = T>>(acc: T, a: T, b: T) -> T {
-    acc + a * b
-}
-
-/// Computes `acc - a * b` using FMA when available.
-#[cfg(any(
-    all(
-        any(target_arch = "x86", target_arch = "x86_64"),
-        target_feature = "fma"
-    ),
-    all(target_arch = "aarch64", target_feature = "neon")
-))]
-#[inline(always)]
-#[cfg(test)]
-pub fn neg_mlaf<T: MulAdd<T, Output = T> + core::ops::Neg<Output = T>>(acc: T, a: T, b: T) -> T {
-    mlaf(acc, a, -b)
-}
-
-/// Computes `acc - a * b` (fallback without hardware FMA).
-#[cfg(not(any(
-    all(
-        any(target_arch = "x86", target_arch = "x86_64"),
-        target_feature = "fma"
-    ),
-    all(target_arch = "aarch64", target_feature = "neon")
-)))]
-#[inline(always)]
-#[cfg(test)]
-pub fn neg_mlaf<
-    T: core::ops::Add<Output = T> + core::ops::Mul<Output = T> + core::ops::Neg<Output = T>,
->(
-    acc: T,
-    a: T,
-    b: T,
-) -> T {
-    acc + a * (-b)
-}
-
-/// Computes `a * b + c` (reordered FMA for ergonomics).
-///
-/// This matches the mathematical notation `a * b + c` more naturally.
-#[inline(always)]
-pub fn fmla<T>(a: T, b: T, c: T) -> T
-where
-    T: MlaCompatible,
-{
-    T::mla(c, a, b)
-}
-
-/// Trait for types that support MLA operations.
-/// This abstracts over the cfg-dependent mlaf implementations.
-pub trait MlaCompatible: Sized {
-    fn mla(acc: Self, a: Self, b: Self) -> Self;
-}
-
-impl MlaCompatible for f32 {
-    #[inline(always)]
-    fn mla(acc: Self, a: Self, b: Self) -> Self {
-        mlaf(acc, a, b)
+pub(crate) fn fmla_f32_with_token<T: F32ScalarBackend>(token: T, a: f32, b: f32, c: f32) -> f32 {
+    // Native SIMD proofs guarantee hardware fusion. Scalar and WASM need the
+    // portable implementation when the caller requires single rounding.
+    if cfg!(target_arch = "wasm32") || token.as_scalar().is_some() {
+        fmla_f32(a, b, c)
+    } else {
+        magetypes::scalar::mul_add_relaxed_f32(token, a, b, c)
     }
 }
 
-impl MlaCompatible for f64 {
-    #[inline(always)]
-    fn mla(acc: Self, a: Self, b: Self) -> Self {
-        mlaf(acc, a, b)
+/// IEEE-754 correctly-rounded `f32` square root via a single hardware instruction
+/// (`vsqrtss`/`sqrtss` on x86 SSE, `fsqrt` on AArch64 NEON, `f32.sqrt` / `f32x4.sqrt`
+/// on WASM) in both `std` and `#![no_std]` builds, falling back to software IEEE
+/// `sqrt_f32` only when hardware SIMD/FP is unavailable (`x86_64-unknown-none`, etc.).
+#[inline(always)]
+pub(crate) fn hw_sqrt_f32(x: f32) -> f32 {
+    #[cfg(feature = "std")]
+    {
+        x.sqrt()
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_mlaf_f32() {
-        let result = mlaf(1.0f32, 2.0f32, 3.0f32);
-        assert_eq!(result, 7.0f32);
-    }
-
-    #[test]
-    fn test_mlaf_f64() {
-        let result = mlaf(1.0f64, 2.0f64, 3.0f64);
-        assert_eq!(result, 7.0f64);
-    }
-
-    #[test]
-    fn test_neg_mlaf_f32() {
-        let result = neg_mlaf(10.0f32, 2.0f32, 3.0f32);
-        assert_eq!(result, 4.0f32);
-    }
-
-    #[test]
-    fn test_fmla_f32() {
-        let result = fmla(2.0f32, 3.0f32, 1.0f32);
-        assert_eq!(result, 7.0f32);
+    #[cfg(not(feature = "std"))]
+    {
+        #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
+        {
+            use archmage::SimdToken;
+            #[archmage::arcane]
+            fn sqrt_v1(_token: archmage::X64V1Token, v: f32) -> f32 {
+                use core::arch::x86_64::{_mm_cvtss_f32, _mm_set_ss, _mm_sqrt_ss};
+                _mm_cvtss_f32(_mm_sqrt_ss(_mm_set_ss(v)))
+            }
+            if let Some(t) = archmage::X64V1Token::summon() {
+                return sqrt_v1(t, x);
+            }
+        }
+        #[cfg(target_arch = "aarch64")]
+        {
+            use archmage::SimdToken;
+            #[archmage::arcane]
+            fn sqrt_neon(_token: archmage::NeonToken, v: f32) -> f32 {
+                use core::arch::aarch64::{vdup_n_f32, vget_lane_f32, vsqrt_f32};
+                vget_lane_f32::<0>(vsqrt_f32(vdup_n_f32(v)))
+            }
+            if let Some(t) = archmage::NeonToken::summon() {
+                return sqrt_neon(t, x);
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            use archmage::SimdToken;
+            #[archmage::arcane]
+            fn sqrt_wasm(_token: archmage::Wasm128Token, v: f32) -> f32 {
+                use core::arch::wasm32::{f32x4_extract_lane, f32x4_splat, f32x4_sqrt};
+                f32x4_extract_lane::<0>(f32x4_sqrt(f32x4_splat(v)))
+            }
+            if let Some(t) = archmage::Wasm128Token::summon() {
+                return sqrt_wasm(t, x);
+            }
+        }
+        magetypes::scalar::sqrt_f32(x)
     }
 }

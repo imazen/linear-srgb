@@ -1,5 +1,8 @@
 //! Accuracy analysis and ULP comparison utilities.
 
+#[cfg(not(any(feature = "std", test)))]
+use num_traits::Float as _;
+
 /// Compute ULP (units in last place) distance between two f32 values.
 ///
 /// Returns the number of representable floats between `a` and `b`.
