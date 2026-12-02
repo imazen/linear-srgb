@@ -28,6 +28,8 @@
 //! For u8 roundtrips (sRGB u8 → linear f32 → sRGB u8), the two pipelines produce
 //! identical results for all 256 input values.
 
+#[cfg(not(any(feature = "std", test)))]
+use num_traits::Float as _;
 #[cfg(feature = "std")]
 use std::sync::LazyLock;
 
@@ -192,6 +194,7 @@ pub static LINEAR_TO_SRGB_LUT: LazyLock<[u8; 16384]> = LazyLock::new(generate_li
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::println;
 
     #[test]
     fn test_srgb_to_linear_boundaries() {
