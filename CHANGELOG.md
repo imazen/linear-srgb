@@ -8,6 +8,14 @@
   FMA on supported native CPUs. Some single-value results change by a few
   ULPs and inherit the slice polynomial's small reversals at adjacent inputs.
 
+- Extended sRGB slices and CPU-feature functions now use the same portable
+  Magemath power calculation beyond the rational fits. This applies above
+  magnitude 8 for decode and 64 for encode, including RGBA. Callers can see
+  small rounding changes where platform `powf` previously differed. Bounded
+  inputs use fixed-exponent Highp profiles with inline hardware FMA in
+  supported x86 slice tiers. Very large inputs retain full-domain handling
+  for infinity and decode overflow.
+
 ### Deprecations
 
 - Use the scalar and slice functions in `default` in place of `SrgbConverter`.

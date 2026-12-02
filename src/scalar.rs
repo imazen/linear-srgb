@@ -8,6 +8,7 @@
 //! - FMA instructions for the encoding formula
 
 use crate::mlaf::{fmla_f32, fmla_f64};
+use magemath::powf::{Powf, PowfOptions};
 #[allow(unused_imports)]
 use num_traits::Float; // provides powf/sqrt via libm in no_std
 
@@ -193,26 +194,62 @@ pub fn srgb_to_linear_extended(gamma: f32) -> f32 {
 /// The power curve is applied to the magnitude and the sign is restored.
 #[inline]
 pub fn linear_to_srgb_extended(linear: f32) -> f32 {
-    linear_to_srgb_extended_with_token(archmage::ScalarToken, linear)
-}
-
-#[inline(always)]
-pub(crate) fn linear_to_srgb_extended_with_token<T: magetypes::scalar::F32ScalarBackend>(
-    token: T,
-    linear: f32,
-) -> f32 {
     let sign = linear.signum();
     let abs_v = linear.abs();
     if abs_v < LINEAR_THRESHOLD_F32 {
         linear * 12.92
     } else {
-        sign * crate::mlaf::fmla_f32_with_token(
-            token,
-            SRGB_A_PLUS_1_F32,
-            abs_v.powf(INV_GAMMA_F32),
-            -SRGB_A_F32,
-        )
+        sign * fmla_f32(SRGB_A_PLUS_1_F32, abs_v.powf(INV_GAMMA_F32), -SRGB_A_F32)
     }
+}
+
+// The power segment is reached only for magnitudes above the rational fits.
+// These bounds keep the bases and powered results positive and normal.
+// 2^51 leaves headroom below overflow at exponent 2.4. The encode limit is
+// the largest finite bf16 bound representable by Magemath's builder.
+const DECODE_POWER_LIMIT: f32 = (1u64 << 51) as f32;
+const ENCODE_POWER_LIMIT: f32 = magemath::bf16::MAX_BF16;
+const DECODE_POWER: u128 = PowfOptions::new()
+    .base_range(4.0, DECODE_POWER_LIMIT)
+    .const_exponent(GAMMA as f32)
+    .highp()
+    .bit_exact()
+    .assume_in_bounds()
+    .caller()
+    .bits();
+const ENCODE_POWER: u128 = PowfOptions::new()
+    .base_range(64.0, ENCODE_POWER_LIMIT)
+    .const_exponent(INV_GAMMA_F32)
+    .highp()
+    .bit_exact()
+    .assume_in_bounds()
+    .caller()
+    .bits();
+
+#[inline]
+pub(crate) fn srgb_to_linear_extended_power(gamma: f32) -> f32 {
+    let magnitude = gamma.abs();
+    let base = (magnitude + SRGB_A_F32) / SRGB_A_PLUS_1_F32;
+    let result = if magnitude <= DECODE_POWER_LIMIT {
+        Powf::<DECODE_POWER>::scalar_const_infallible(base)
+    } else {
+        crate::tf::math::full_pow(base, GAMMA as f32)
+    };
+    result.copysign(gamma)
+}
+
+#[inline]
+pub(crate) fn linear_to_srgb_extended_power<T: magetypes::scalar::F32ScalarBackend>(
+    token: T,
+    linear: f32,
+) -> f32 {
+    let magnitude = linear.abs();
+    let power = if magnitude <= ENCODE_POWER_LIMIT {
+        Powf::<ENCODE_POWER>::scalar_const_infallible(magnitude)
+    } else {
+        crate::tf::math::full_pow(magnitude, INV_GAMMA_F32)
+    };
+    crate::mlaf::fmla_f32_with_token(token, SRGB_A_PLUS_1_F32, power, -SRGB_A_F32).copysign(linear)
 }
 
 /// Convert linear to 8-bit sRGB using const LUT.

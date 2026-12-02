@@ -63,7 +63,7 @@ pub(crate) fn linear_to_srgb_u16_with_token<T: F32ScalarBackend>(token: T, v: f3
 pub(crate) fn srgb_to_linear_extended(v: f32) -> f32 {
     let magnitude = v.abs();
     if magnitude > 8.0 {
-        return crate::scalar::srgb_to_linear_extended(v);
+        return crate::scalar::srgb_to_linear_extended_power(v);
     }
     let result = if magnitude < SRGB_THRESHOLD {
         magnitude * LINEAR_SCALE
@@ -76,7 +76,7 @@ pub(crate) fn srgb_to_linear_extended(v: f32) -> f32 {
 pub(crate) fn linear_to_srgb_extended(v: f32) -> f32 {
     let magnitude = v.abs();
     if magnitude > 64.0 {
-        return crate::scalar::linear_to_srgb_extended(v);
+        return crate::scalar::linear_to_srgb_extended_power(ScalarToken, v);
     }
     let result = if magnitude < LINEAR_THRESHOLD {
         magnitude * TWELVE_92

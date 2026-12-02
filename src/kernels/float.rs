@@ -43,28 +43,44 @@ pub(crate) mod cfg {
 
 #[cold]
 #[inline(never)]
-fn srgb_to_linear_extended_fallback<const N: usize>(
+fn extended_fallback<T: F32ScalarBackend, const N: usize, const DECODE: bool>(
+    token: T,
     source: [f32; N],
-    mut result: [f32; N],
+    result: [f32; N],
 ) -> [f32; N] {
-    for (s, o) in source.into_iter().zip(&mut result) {
-        if s.abs() > 8.0 {
-            *o = crate::scalar::srgb_to_linear_extended(s);
-        }
+    #[cfg(all(feature = "std", target_arch = "x86_64", target_feature = "sse2"))]
+    if let Some(v3) = token.try_v3() {
+        return extended_fallback_v3::<N, DECODE>(v3, source, result);
     }
-    result
+    extended_fallback_lanes::<T, N, DECODE>(token, source, result)
 }
 
-#[cold]
-#[inline(never)]
-fn linear_to_srgb_extended_fallback<T: F32ScalarBackend, const N: usize>(
+#[cfg(all(feature = "std", target_arch = "x86_64", target_feature = "sse2"))]
+#[archmage::arcane]
+fn extended_fallback_v3<const N: usize, const DECODE: bool>(
+    token: archmage::X64V3Token,
+    source: [f32; N],
+    result: [f32; N],
+) -> [f32; N] {
+    // Magemath's std scalar Highp graph uses f64::mul_add. Keep it in
+    // this FMA context so LLVM can emit instructions instead of calls.
+    extended_fallback_lanes::<_, N, DECODE>(token, source, result)
+}
+
+#[inline(always)]
+fn extended_fallback_lanes<T: F32ScalarBackend, const N: usize, const DECODE: bool>(
     token: T,
     source: [f32; N],
     mut result: [f32; N],
 ) -> [f32; N] {
+    let fit = if DECODE { 8.0 } else { 64.0 };
     for (s, o) in source.into_iter().zip(&mut result) {
-        if s.abs() > 64.0 {
-            *o = crate::scalar::linear_to_srgb_extended_with_token(token, s);
+        if s.abs() > fit {
+            *o = if DECODE {
+                crate::scalar::srgb_to_linear_extended_power(s)
+            } else {
+                crate::scalar::linear_to_srgb_extended_power(token, s)
+            };
         }
     }
     result
@@ -432,7 +448,7 @@ macro_rules! width {
                 {
                     $float::from_array_t(
                         token,
-                        srgb_to_linear_extended_fallback(v.to_array(), result.to_array()),
+                        extended_fallback::<T, $width, true>(token, v.to_array(), result.to_array()),
                     )
                 } else {
                     result
@@ -571,7 +587,7 @@ macro_rules! width {
                 {
                     $float::from_array_t(
                         token,
-                        linear_to_srgb_extended_fallback(token, v.to_array(), result.to_array()),
+                        extended_fallback::<T, $width, false>(token, v.to_array(), result.to_array()),
                     )
                 } else {
                     result

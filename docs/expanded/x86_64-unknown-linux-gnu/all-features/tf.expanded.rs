@@ -1694,7 +1694,12 @@ pub mod tf {
             .assume_in_bounds()
             .caller()
             .bits();
-        const FULL_POW: u128 = PowfOptions::new().full_domain().highp().caller().bits();
+        const FULL_POW: u128 = PowfOptions::new()
+            .full_domain()
+            .highp()
+            .bit_exact()
+            .caller()
+            .bits();
         pub(crate) const BT709_DECODE_POWER: u128 = PowfOptions::new()
             .positive_gamma()
             .const_exponent(1.0 / 0.45)
@@ -1759,7 +1764,7 @@ pub mod tf {
                 .expect("full log2 domain")
         }
         #[inline(always)]
-        fn full_pow(base: f32, n: f32) -> f32 {
+        pub(crate) fn full_pow(base: f32, n: f32) -> f32 {
             Powf::<FULL_POW>::scalar_with_token(ScalarToken, base, n)
                 .expect("full power domain")
         }
