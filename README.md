@@ -9,7 +9,7 @@ It is written in safe Rust and supports `no_std`.
 
 ```toml
 [dependencies]
-linear-srgb = "0.6.13"
+linear-srgb = "0.6.14"
 ```
 
 ```rust
@@ -38,6 +38,9 @@ features ahead of removal in the next breaking release. CPU-feature callers
 can migrate x4 and x8 calls to `target_features`. The public `tokens::x16`
 API has no direct replacement. Dispatched slices still use AVX-512 on
 supported CPUs.
+
+The [changelog](https://github.com/imazen/linear-srgb/blob/main/CHANGELOG.md)
+lists replacements for deprecated lookup and transfer APIs.
 
 - [Default conversions](https://docs.rs/linear-srgb/latest/linear_srgb/default/)
 - [Higher-precision conversions](https://docs.rs/linear-srgb/latest/linear_srgb/precise/)

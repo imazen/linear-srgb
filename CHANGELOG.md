@@ -2,15 +2,23 @@
 
 ## [Unreleased]
 
+## [0.6.14] - 2026-12-02
+
+Caller-written scalar sRGB tails now agree bit for bit with the corresponding
+clamped slices. Extended sRGB also uses a shared power implementation across
+CPU tiers.
+
+### Numerical changes
+
 - `default::srgb_to_linear` and `default::linear_to_srgb` now return the same
   clamped f32 bits as their slice counterparts, so caller-written scalar tails
   match the vectorized body. They use one-lane f32 evaluation with hardware
   FMA on supported native CPUs. Some single-value results change by a few
   ULPs and inherit the slice polynomial's small reversals at adjacent inputs.
 
-- Extended sRGB slices and CPU-feature functions now use the same portable
-  Magemath power calculation beyond the rational fits. This applies above
-  magnitude 8 for decode and 64 for encode, including RGBA. Callers can see
+- Extended sRGB slices, CPU-feature functions, and `precise` f32 functions
+  now use the same portable Magemath power calculation above magnitude 8
+  for decode and 64 for encode, including RGBA. Callers can see
   small rounding changes where platform `powf` previously differed. Bounded
   inputs use fixed-exponent Highp profiles with inline hardware FMA in
   supported x86 slice tiers. Very large inputs retain full-domain handling
@@ -32,6 +40,18 @@
   in place of the aliases in `default`. Remove the `tf_` prefix from the
   corresponding `target_features` sRGB names. Both name changes retain the
   same numerical results.
+
+### Performance and portability
+
+- PQ slice kernels reuse the polynomial result when an outlier needs the
+  reference formula. The near-black correction still uses that formula.
+- AVX2 custom-gamma slices use full stores for finite blocks and preserve
+  NaN payloads in a separate path.
+- Clamped RGBA tails run in the active x86 SIMD tier. Soft-float x86-64
+  builds use the portable path.
+- Extended sRGB keeps inline FMA on supported x86 tiers. Benchmarks include
+  plain and RGBA rows on Ryzen and Apple silicon, with sparse and dense
+  out-of-range samples. See the [extended sRGB measurements](benchmarks/README.md#extended-srgb-before-and-after).
 
 ## [0.6.13] - 2026-12-02
 

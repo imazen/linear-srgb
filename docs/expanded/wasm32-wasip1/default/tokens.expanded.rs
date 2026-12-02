@@ -3,7 +3,7 @@
 // Target: wasm32-wasip1; preset: default; module: tokens
 // Library features: avx512, default, std
 // Providers: archmage 0.9.33, archmage-macros 0.9.33, magetypes 0.9.33, magemath 0.1.1
-// Resolution lock SHA-256: 50a4ebd8cabb038e757d790138cfd36fa058f4f3b18dbaa9d68acd5076bccbb3
+// Resolution lock SHA-256: 1918cb636bf5fe907bd6b23c95913d50647b51b98e813a8870d55a981de8a1e7
 // Baseline target features; RUSTFLAGS overrides cleared.
 
 /// Deprecated token-taking compatibility API. Use [`crate::target_features`]
