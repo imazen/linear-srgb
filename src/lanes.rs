@@ -42,7 +42,7 @@ pub(crate) fn linear_to_srgb(v: f32) -> f32 {
 }
 
 #[inline(always)]
-fn linear_to_srgb_with_token<T: F32ScalarBackend>(token: T, v: f32) -> f32 {
+pub(crate) fn linear_to_srgb_with_token<T: F32ScalarBackend>(token: T, v: f32) -> f32 {
     let clamped = unit(v);
     if v >= 1.0 {
         return 1.0;

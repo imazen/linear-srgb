@@ -29,13 +29,31 @@
 //! linear_to_srgb_slice(&mut values);
 //! ```
 
-// ============================================================================
-// Single-value sRGB f32 (rational polynomial — fast, ≤14 ULP, monotonic)
-// ============================================================================
+#[archmage::attune(_*_t)]
+fn srgb_to_linear_tier(token: Token, gamma: f32) -> f32 {
+    crate::lanes::srgb_to_linear_with_token(token, gamma)
+}
 
-pub use crate::rational_poly::{
-    linear_to_srgb_fast as linear_to_srgb, srgb_to_linear_fast as srgb_to_linear,
-};
+/// Convert a clamped sRGB sample to linear light.
+///
+/// The result matches the corresponding lane of [`srgb_to_linear_slice`].
+#[inline]
+pub fn srgb_to_linear(gamma: f32) -> f32 {
+    archmage::attuned!(srgb_to_linear_tier(gamma), [_v3, _neon, _wasm128, _scalar])
+}
+
+#[archmage::attune(_*_t)]
+fn linear_to_srgb_tier(token: Token, linear: f32) -> f32 {
+    crate::lanes::linear_to_srgb_with_token(token, linear)
+}
+
+/// Convert a clamped linear-light sample to sRGB.
+///
+/// The result matches the corresponding lane of [`linear_to_srgb_slice`].
+#[inline]
+pub fn linear_to_srgb(linear: f32) -> f32 {
+    archmage::attuned!(linear_to_srgb_tier(linear), [_v3, _neon, _wasm128, _scalar])
+}
 
 // ============================================================================
 // Single-value sRGB integer (LUT lookup — zero math)

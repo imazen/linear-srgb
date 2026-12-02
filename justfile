@@ -77,7 +77,7 @@ issue-32-probe revision output:
     python3 tools/precision-review/reproduce_tail.py {{revision}} {{output}}
 
 issue-32-check:
-    cargo test --release --all-features --test slice_position issue_32_srgb_body_and_tail_share_arithmetic
+    cargo test --release --all-features --test slice_position issue_32_srgb_scalar_body_and_tail_share_arithmetic
 
 expand-whole-crate source output:
     python3 tools/precision-review/expand_all.py {{source}} {{output}}
