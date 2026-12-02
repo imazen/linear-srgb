@@ -1,6 +1,7 @@
 //! Four-lane target-feature entry points.
 
-use crate::kernels::float::x4 as f4;
+use crate::kernels::float as kf;
+use magetypes::simd::generic::f32x4;
 
 macro_rules! x4_tier {
     (
@@ -30,29 +31,29 @@ macro_rules! x4_tier {
         linear_to_hlg = $l2h:ident,
         linear_to_hlg_slice = $l2h_s:ident $(,)?
     ) => {
-        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $s2l(values: [f32; 4]) -> [f32; 4] => |t| f4::srgb_to_linear(t, values));
-        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $s2l_s(values: &mut [f32]) => |t| f4::srgb_to_linear_slice(t, values));
-        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $l2s(values: [f32; 4]) -> [f32; 4] => |t| f4::linear_to_srgb(t, values));
-        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $l2s_s(values: &mut [f32]) => |t| f4::linear_to_srgb_slice(t, values));
-        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $s2l_e(values: [f32; 4]) -> [f32; 4] => |t| f4::srgb_to_linear_extended(t, values));
-        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $l2s_e(values: [f32; 4]) -> [f32; 4] => |t| f4::linear_to_srgb_extended(t, values));
-        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $g2l(values: [f32; 4], gamma: f32) -> [f32; 4] => |t| f4::gamma_to_linear(t, values, gamma));
-        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $g2l_s(values: &mut [f32], gamma: f32) => |t| f4::gamma_to_linear_slice(t, values, gamma));
-        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $l2g(values: [f32; 4], gamma: f32) -> [f32; 4] => |t| f4::linear_to_gamma(t, values, gamma));
-        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $l2g_s(values: &mut [f32], gamma: f32) => |t| f4::linear_to_gamma_slice(t, values, gamma));
+        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $s2l(values: [f32; 4]) -> [f32; 4] => |t| kf::srgb_to_linear::<f32x4<_>, 4>(t, values));
+        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $s2l_s(values: &mut [f32]) => |t| kf::srgb_to_linear_slice::<f32x4<_>, 4>(t, values));
+        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $l2s(values: [f32; 4]) -> [f32; 4] => |t| kf::linear_to_srgb::<f32x4<_>, 4>(t, values));
+        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $l2s_s(values: &mut [f32]) => |t| kf::linear_to_srgb_slice::<f32x4<_>, 4>(t, values));
+        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $s2l_e(values: [f32; 4]) -> [f32; 4] => |t| kf::srgb_to_linear_extended::<f32x4<_>, 4>(t, values));
+        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $l2s_e(values: [f32; 4]) -> [f32; 4] => |t| kf::linear_to_srgb_extended::<f32x4<_>, 4>(t, values));
+        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $g2l(values: [f32; 4], gamma: f32) -> [f32; 4] => |t| kf::gamma_to_linear::<f32x4<_>, 4>(t, values, gamma));
+        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $g2l_s(values: &mut [f32], gamma: f32) => |t| kf::gamma_to_linear_slice::<f32x4<_>, 4>(t, values, gamma));
+        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $l2g(values: [f32; 4], gamma: f32) -> [f32; 4] => |t| kf::linear_to_gamma::<f32x4<_>, 4>(t, values, gamma));
+        tf_entry!($(#[$cfg])+ x4, $tier, $token; fn $l2g_s(values: &mut [f32], gamma: f32) => |t| kf::linear_to_gamma_slice::<f32x4<_>, 4>(t, values, gamma));
 
-        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $b2l(values: [f32; 4]) -> [f32; 4] => |t| crate::tf::bt709::bt709_to_linear_x4(t, magetypes::simd::generic::f32x4::from_array_t(t, values)).to_array());
-        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $b2l_s(values: &mut [f32]) => |t| crate::tf::bt709::bt709_to_linear_slice_x4(t, values));
-        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $l2b(values: [f32; 4]) -> [f32; 4] => |t| crate::tf::bt709::linear_to_bt709_x4(t, magetypes::simd::generic::f32x4::from_array_t(t, values)).to_array());
-        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $l2b_s(values: &mut [f32]) => |t| crate::tf::bt709::linear_to_bt709_slice_x4(t, values));
-        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $p2l(values: [f32; 4]) -> [f32; 4] => |t| crate::tf::pq::pq_to_linear_x4(t, magetypes::simd::generic::f32x4::from_array_t(t, values)).to_array());
-        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $p2l_s(values: &mut [f32]) => |t| crate::tf::pq::pq_to_linear_slice_x4(t, values));
-        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $l2p(values: [f32; 4]) -> [f32; 4] => |t| crate::tf::pq::linear_to_pq_x4(t, magetypes::simd::generic::f32x4::from_array_t(t, values)).to_array());
-        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $l2p_s(values: &mut [f32]) => |t| crate::tf::pq::linear_to_pq_slice_x4(t, values));
-        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $h2l(values: [f32; 4]) -> [f32; 4] => |t| crate::tf::hlg::hlg_to_linear_x4(t, magetypes::simd::generic::f32x4::from_array_t(t, values)).to_array());
-        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $h2l_s(values: &mut [f32]) => |t| crate::tf::hlg::hlg_to_linear_slice_x4(t, values));
-        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $l2h(values: [f32; 4]) -> [f32; 4] => |t| crate::tf::hlg::linear_to_hlg_x4(t, magetypes::simd::generic::f32x4::from_array_t(t, values)).to_array());
-        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $l2h_s(values: &mut [f32]) => |t| crate::tf::hlg::linear_to_hlg_slice_x4(t, values));
+        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $b2l(values: [f32; 4]) -> [f32; 4] => |t| crate::tf::bt709::bt709_to_linear_vec(t, f32x4::from_array_t(t, values)).to_array());
+        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $b2l_s(values: &mut [f32]) => |t| crate::tf::bt709::bt709_to_linear_slice::<f32x4<_>, 4>(t, values));
+        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $l2b(values: [f32; 4]) -> [f32; 4] => |t| crate::tf::bt709::linear_to_bt709_vec(t, f32x4::from_array_t(t, values)).to_array());
+        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $l2b_s(values: &mut [f32]) => |t| crate::tf::bt709::linear_to_bt709_slice::<f32x4<_>, 4>(t, values));
+        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $p2l(values: [f32; 4]) -> [f32; 4] => |t| crate::tf::pq::pq_to_linear_vec(t, f32x4::from_array_t(t, values)).to_array());
+        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $p2l_s(values: &mut [f32]) => |t| crate::tf::pq::pq_to_linear_slice::<f32x4<_>, 4>(t, values));
+        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $l2p(values: [f32; 4]) -> [f32; 4] => |t| crate::tf::pq::linear_to_pq_vec(t, f32x4::from_array_t(t, values)).to_array());
+        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $l2p_s(values: &mut [f32]) => |t| crate::tf::pq::linear_to_pq_slice::<f32x4<_>, 4>(t, values));
+        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $h2l(values: [f32; 4]) -> [f32; 4] => |t| crate::tf::hlg::hlg_to_linear_vec(t, f32x4::from_array_t(t, values)).to_array());
+        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $h2l_s(values: &mut [f32]) => |t| crate::tf::hlg::hlg_to_linear_slice::<f32x4<_>, 4>(t, values));
+        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $l2h(values: [f32; 4]) -> [f32; 4] => |t| crate::tf::hlg::linear_to_hlg_vec(t, f32x4::from_array_t(t, values)).to_array());
+        tf_entry!($(#[$cfg])+ #[cfg(feature = "transfer")] x4, $tier, $token; fn $l2h_s(values: &mut [f32]) => |t| crate::tf::hlg::linear_to_hlg_slice::<f32x4<_>, 4>(t, values));
     };
 }
 
@@ -143,11 +144,11 @@ x4_tier!(
 /// Scalar fallback entry point for extended-range sRGB to linear (`[f32; 4]`).
 #[inline]
 pub fn srgb_to_linear_extended_scalar(values: [f32; 4]) -> [f32; 4] {
-    f4::srgb_to_linear_extended(archmage::ScalarToken, values)
+    kf::srgb_to_linear_extended::<f32x4<_>, 4>(archmage::ScalarToken, values)
 }
 
 /// Scalar fallback entry point for extended-range linear to sRGB (`[f32; 4]`).
 #[inline]
 pub fn linear_to_srgb_extended_scalar(values: [f32; 4]) -> [f32; 4] {
-    f4::linear_to_srgb_extended(archmage::ScalarToken, values)
+    kf::linear_to_srgb_extended::<f32x4<_>, 4>(archmage::ScalarToken, values)
 }

@@ -4,10 +4,26 @@
 use crate::target_features::x4;
 #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 use crate::target_features::x8;
-#[cfg(not(feature = "std"))]
+#[cfg(all(
+    any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        target_arch = "aarch64"
+    ),
+    not(feature = "std")
+))]
 use alloc::vec::Vec;
+#[cfg(any(
+    all(target_arch = "x86_64", target_feature = "sse2"),
+    target_arch = "aarch64"
+))]
 use archmage::SimdToken;
-#[cfg(feature = "std")]
+#[cfg(all(
+    any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        target_arch = "aarch64"
+    ),
+    feature = "std"
+))]
 use std::vec::Vec;
 
 #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]

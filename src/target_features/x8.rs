@@ -1,35 +1,35 @@
 //! Eight-lane x86-64 AVX2+FMA target-feature entry points.
 
-use crate::kernels::float::x8 as f8;
-use crate::tf::polynomial::Mla;
+use crate::kernels::float as kf;
+use crate::tf::polynomial::SimdF32;
 use archmage::{ScalarToken, X64V3Token};
 use magetypes::simd::{backends::F32x8Convert, generic::f32x8 as gen_f32x8};
 
-tf_entry!(x8, v3, X64V3Token; fn srgb_to_linear_v3(values: [f32; 8]) -> [f32; 8] => |t| f8::srgb_to_linear(t, values));
-tf_entry!(x8, v3, X64V3Token; fn srgb_to_linear_slice_v3(values: &mut [f32]) => |t| f8::srgb_to_linear_slice(t, values));
-tf_entry!(x8, v3, X64V3Token; fn linear_to_srgb_v3(values: [f32; 8]) -> [f32; 8] => |t| f8::linear_to_srgb(t, values));
-tf_entry!(x8, v3, X64V3Token; fn linear_to_srgb_slice_v3(values: &mut [f32]) => |t| f8::linear_to_srgb_slice(t, values));
-tf_entry!(x8, v3, X64V3Token; fn srgb_to_linear_extended_v3(values: [f32; 8]) -> [f32; 8] => |t| f8::srgb_to_linear_extended(t, values));
-tf_entry!(x8, v3, X64V3Token; fn srgb_to_linear_extended_slice_v3(values: &mut [f32]) => |t| f8::srgb_to_linear_extended_slice(t, values));
-tf_entry!(x8, v3, X64V3Token; fn linear_to_srgb_extended_v3(values: [f32; 8]) -> [f32; 8] => |t| f8::linear_to_srgb_extended(t, values));
-tf_entry!(x8, v3, X64V3Token; fn linear_to_srgb_extended_slice_v3(values: &mut [f32]) => |t| f8::linear_to_srgb_extended_slice(t, values));
-tf_entry!(x8, v3, X64V3Token; fn gamma_to_linear_v3(values: [f32; 8], gamma: f32) -> [f32; 8] => |t| f8::gamma_to_linear(t, values, gamma));
-tf_entry!(x8, v3, X64V3Token; fn gamma_to_linear_slice_v3(values: &mut [f32], gamma: f32) => |t| f8::gamma_to_linear_slice(t, values, gamma));
-tf_entry!(x8, v3, X64V3Token; fn linear_to_gamma_v3(values: [f32; 8], gamma: f32) -> [f32; 8] => |t| f8::linear_to_gamma(t, values, gamma));
-tf_entry!(x8, v3, X64V3Token; fn linear_to_gamma_slice_v3(values: &mut [f32], gamma: f32) => |t| f8::linear_to_gamma_slice(t, values, gamma));
+tf_entry!(x8, v3, X64V3Token; fn srgb_to_linear_v3(values: [f32; 8]) -> [f32; 8] => |t| kf::srgb_to_linear::<gen_f32x8<_>, 8>(t, values));
+tf_entry!(x8, v3, X64V3Token; fn srgb_to_linear_slice_v3(values: &mut [f32]) => |t| kf::srgb_to_linear_slice::<gen_f32x8<_>, 8>(t, values));
+tf_entry!(x8, v3, X64V3Token; fn linear_to_srgb_v3(values: [f32; 8]) -> [f32; 8] => |t| kf::linear_to_srgb::<gen_f32x8<_>, 8>(t, values));
+tf_entry!(x8, v3, X64V3Token; fn linear_to_srgb_slice_v3(values: &mut [f32]) => |t| kf::linear_to_srgb_slice::<gen_f32x8<_>, 8>(t, values));
+tf_entry!(x8, v3, X64V3Token; fn srgb_to_linear_extended_v3(values: [f32; 8]) -> [f32; 8] => |t| kf::srgb_to_linear_extended::<gen_f32x8<_>, 8>(t, values));
+tf_entry!(x8, v3, X64V3Token; fn srgb_to_linear_extended_slice_v3(values: &mut [f32]) => |t| kf::srgb_to_linear_extended_slice::<gen_f32x8<_>, 8>(t, values));
+tf_entry!(x8, v3, X64V3Token; fn linear_to_srgb_extended_v3(values: [f32; 8]) -> [f32; 8] => |t| kf::linear_to_srgb_extended::<gen_f32x8<_>, 8>(t, values));
+tf_entry!(x8, v3, X64V3Token; fn linear_to_srgb_extended_slice_v3(values: &mut [f32]) => |t| kf::linear_to_srgb_extended_slice::<gen_f32x8<_>, 8>(t, values));
+tf_entry!(x8, v3, X64V3Token; fn gamma_to_linear_v3(values: [f32; 8], gamma: f32) -> [f32; 8] => |t| kf::gamma_to_linear::<gen_f32x8<_>, 8>(t, values, gamma));
+tf_entry!(x8, v3, X64V3Token; fn gamma_to_linear_slice_v3(values: &mut [f32], gamma: f32) => |t| kf::gamma_to_linear_slice::<gen_f32x8<_>, 8>(t, values, gamma));
+tf_entry!(x8, v3, X64V3Token; fn linear_to_gamma_v3(values: [f32; 8], gamma: f32) -> [f32; 8] => |t| kf::linear_to_gamma::<gen_f32x8<_>, 8>(t, values, gamma));
+tf_entry!(x8, v3, X64V3Token; fn linear_to_gamma_slice_v3(values: &mut [f32], gamma: f32) => |t| kf::linear_to_gamma_slice::<gen_f32x8<_>, 8>(t, values, gamma));
 
-tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn bt709_to_linear_v3(values: [f32; 8]) -> [f32; 8] => |t| crate::tf::bt709::bt709_to_linear_x8(t, gen_f32x8::from_array_t(t, values)).to_array());
-tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn bt709_to_linear_slice_v3(values: &mut [f32]) => |t| crate::tf::bt709::bt709_to_linear_slice_x8(t, values));
-tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn linear_to_bt709_v3(values: [f32; 8]) -> [f32; 8] => |t| crate::tf::bt709::linear_to_bt709_x8(t, gen_f32x8::from_array_t(t, values)).to_array());
-tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn linear_to_bt709_slice_v3(values: &mut [f32]) => |t| crate::tf::bt709::linear_to_bt709_slice_x8(t, values));
-tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn pq_to_linear_v3(values: [f32; 8]) -> [f32; 8] => |t| crate::tf::pq::pq_to_linear_x8(t, gen_f32x8::from_array_t(t, values)).to_array());
-tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn pq_to_linear_slice_v3(values: &mut [f32]) => |t| crate::tf::pq::pq_to_linear_slice_x8(t, values));
-tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn linear_to_pq_v3(values: [f32; 8]) -> [f32; 8] => |t| crate::tf::pq::linear_to_pq_x8(t, gen_f32x8::from_array_t(t, values)).to_array());
-tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn linear_to_pq_slice_v3(values: &mut [f32]) => |t| crate::tf::pq::linear_to_pq_slice_x8(t, values));
-tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn hlg_to_linear_v3(values: [f32; 8]) -> [f32; 8] => |t| crate::tf::hlg::hlg_to_linear_x8(t, gen_f32x8::from_array_t(t, values)).to_array());
-tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn hlg_to_linear_slice_v3(values: &mut [f32]) => |t| crate::tf::hlg::hlg_to_linear_slice_x8(t, values));
-tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn linear_to_hlg_v3(values: [f32; 8]) -> [f32; 8] => |t| crate::tf::hlg::linear_to_hlg_x8(t, gen_f32x8::from_array_t(t, values)).to_array());
-tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn linear_to_hlg_slice_v3(values: &mut [f32]) => |t| crate::tf::hlg::linear_to_hlg_slice_x8(t, values));
+tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn bt709_to_linear_v3(values: [f32; 8]) -> [f32; 8] => |t| crate::tf::bt709::bt709_to_linear_vec(t, gen_f32x8::from_array_t(t, values)).to_array());
+tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn bt709_to_linear_slice_v3(values: &mut [f32]) => |t| crate::tf::bt709::bt709_to_linear_slice::<gen_f32x8<_>, 8>(t, values));
+tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn linear_to_bt709_v3(values: [f32; 8]) -> [f32; 8] => |t| crate::tf::bt709::linear_to_bt709_vec(t, gen_f32x8::from_array_t(t, values)).to_array());
+tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn linear_to_bt709_slice_v3(values: &mut [f32]) => |t| crate::tf::bt709::linear_to_bt709_slice::<gen_f32x8<_>, 8>(t, values));
+tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn pq_to_linear_v3(values: [f32; 8]) -> [f32; 8] => |t| crate::tf::pq::pq_to_linear_vec(t, gen_f32x8::from_array_t(t, values)).to_array());
+tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn pq_to_linear_slice_v3(values: &mut [f32]) => |t| crate::tf::pq::pq_to_linear_slice::<gen_f32x8<_>, 8>(t, values));
+tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn linear_to_pq_v3(values: [f32; 8]) -> [f32; 8] => |t| crate::tf::pq::linear_to_pq_vec(t, gen_f32x8::from_array_t(t, values)).to_array());
+tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn linear_to_pq_slice_v3(values: &mut [f32]) => |t| crate::tf::pq::linear_to_pq_slice::<gen_f32x8<_>, 8>(t, values));
+tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn hlg_to_linear_v3(values: [f32; 8]) -> [f32; 8] => |t| crate::tf::hlg::hlg_to_linear_vec(t, gen_f32x8::from_array_t(t, values)).to_array());
+tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn hlg_to_linear_slice_v3(values: &mut [f32]) => |t| crate::tf::hlg::hlg_to_linear_slice::<gen_f32x8<_>, 8>(t, values));
+tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn linear_to_hlg_v3(values: [f32; 8]) -> [f32; 8] => |t| crate::tf::hlg::linear_to_hlg_vec(t, gen_f32x8::from_array_t(t, values)).to_array());
+tf_entry!(#[cfg(feature = "transfer")] x8, v3, X64V3Token; fn linear_to_hlg_slice_v3(values: &mut [f32]) => |t| crate::tf::hlg::linear_to_hlg_slice::<gen_f32x8<_>, 8>(t, values));
 
 #[inline(always)]
 fn srgb_u16_to_linear_impl<T: F32x8Convert>(token: T, srgb: [u16; 8]) -> [f32; 8] {
@@ -38,8 +38,7 @@ fn srgb_u16_to_linear_impl<T: F32x8Convert>(token: T, srgb: [u16; 8]) -> [f32; 8
         f[i] = srgb[i] as f32;
     }
     let v = gen_f32x8::from_array_t(token, f) * gen_f32x8::splat_t(token, 1.0 / 65535.0);
-    f8::srgb_to_linear_vector_cfg::<_, { crate::kernels::float::cfg::SRGB_UNIT_NONNEG }>(token, v)
-        .to_array()
+    kf::srgb_to_linear_vector_cfg::<_, 8, { kf::cfg::SRGB_UNIT_NONNEG }>(token, v).to_array()
 }
 
 #[inline(always)]
@@ -49,7 +48,7 @@ fn linear_to_srgb_u16_impl<T: F32x8Convert>(token: T, linear: [f32; 8]) -> [u16;
         .in_range()
         .bits();
     let v = gen_f32x8::from_array_t(token, linear);
-    let srgb = f8::linear_to_srgb_vector(token, v);
+    let srgb = kf::linear_to_srgb_vector(token, v);
     let scaled = srgb.mla(
         gen_f32x8::splat_t(token, 65535.0),
         gen_f32x8::splat_t(token, 0.5),
@@ -72,9 +71,8 @@ tf_entry!(x8, v3, X64V3Token; fn linear_to_srgb_u8_v3(values: [f32; 8]) -> [u8; 
         .in_range()
         .bits();
     let v = magetypes::simd::f32x8::from_array_t(t, values);
-    let zero = magetypes::simd::f32x8::zero_t(t);
     let one = magetypes::simd::f32x8::splat_t(t, 1.0);
-    let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+    let clamped = v.floor_zero().min_fast(one);
     let scaled = clamped * magetypes::simd::f32x8::splat_t(t, 4095.0)
         + magetypes::simd::f32x8::splat_t(t, 0.5);
     let idx = (scaled.to_i32_with::<TRUNC>()

@@ -4,15 +4,16 @@
 //! AVX2+FMA, NEON, or WASM SIMD128 via archmage/magetypes with runtime CPU
 //! feature detection.
 
-#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
-use crate::kernels::float::x16::{linear_to_srgb_vector, srgb_to_linear_vector};
+use crate::kernels::float::{self as kf, linear_to_srgb_vector, srgb_to_linear_vector};
 #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 use crate::kernels::{map_rgba_slice_inline, map_rgba_slice_try_inline};
-use crate::tf::polynomial::Mla;
+use crate::tf::polynomial::SimdF32;
 #[allow(unused_imports)]
 use archmage::{
     NeonToken, ScalarToken, SimdToken, Wasm128Token, X64V3Token, X64V4Token, arcane, attune,
 };
+#[allow(unused_imports)]
+use magetypes::simd::generic::{f32x4, f32x8, f32x16};
 
 // ============================================================================
 // Shared plain-slice & RGBA dispatch helpers
@@ -43,9 +44,7 @@ macro_rules! dispatch_plain_slice {
     (
         $(#[$meta:meta])*
         pub fn $name:ident($values:ident: &mut [f32]) =>
-            x16 = $x16:path,
-            x8 = $x8:path,
-            x4 = $x4:path,
+            slice = $($slice:ident)::+,
             lane = $lane:path;
     ) => {
         $(#[$meta])*
@@ -55,7 +54,7 @@ macro_rules! dispatch_plain_slice {
             if let Some(t) = X64V4Token::summon() {
                 #[arcane]
                 fn run_v4(t: X64V4Token, values: &mut [f32]) {
-                    $x16(t, values);
+                    $($slice)::+::<f32x16<_>, 16>(t, values);
                 }
                 return run_v4(t, $values);
             }
@@ -63,7 +62,7 @@ macro_rules! dispatch_plain_slice {
             if let Some(t) = X64V3Token::summon() {
                 #[arcane]
                 fn run_v3(t: X64V3Token, values: &mut [f32]) {
-                    $x8(t, values);
+                    $($slice)::+::<f32x8<_>, 8>(t, values);
                 }
                 return run_v3(t, $values);
             }
@@ -71,7 +70,7 @@ macro_rules! dispatch_plain_slice {
             if let Some(t) = NeonToken::summon() {
                 #[arcane]
                 fn run_neon(t: NeonToken, values: &mut [f32]) {
-                    $x4(t, values);
+                    $($slice)::+::<f32x4<_>, 4>(t, values);
                 }
                 return run_neon(t, $values);
             }
@@ -79,7 +78,7 @@ macro_rules! dispatch_plain_slice {
             if let Some(t) = Wasm128Token::summon() {
                 #[arcane]
                 fn run_wasm128(t: Wasm128Token, values: &mut [f32]) {
-                    $x4(t, values);
+                    $($slice)::+::<f32x4<_>, 4>(t, values);
                 }
                 return run_wasm128(t, $values);
             }
@@ -91,7 +90,7 @@ macro_rules! dispatch_plain_slice {
             {
                 #[attune(wasm128)]
                 fn run_relaxed(values: &mut [f32]) {
-                    $x4(Wasm128Token::from_context(), values);
+                    $($slice)::+::<f32x4<_>, 4>(Wasm128Token::from_context(), values);
                 }
                 run_relaxed($values);
             }
@@ -105,7 +104,7 @@ macro_rules! dispatch_plain_slice {
                     *v = $lane(*v);
                 }
             } else {
-                $x4(ScalarToken, $values);
+                $($slice)::+::<f32x4<_>, 4>(ScalarToken, $values);
             }
         }
     };
@@ -128,9 +127,7 @@ dispatch_plain_slice! {
     /// srgb_to_linear_slice(&mut values);
     /// ```
     pub fn srgb_to_linear_slice(values: &mut [f32]) =>
-        x16 = crate::kernels::float::x16::srgb_to_linear_slice,
-        x8 = crate::kernels::float::x8::srgb_to_linear_slice,
-        x4 = crate::kernels::float::x4::srgb_to_linear_slice,
+        slice = kf::srgb_to_linear_slice,
         lane = crate::lanes::srgb_to_linear;
 }
 
@@ -147,9 +144,7 @@ dispatch_plain_slice! {
     /// linear_to_srgb_slice(&mut values);
     /// ```
     pub fn linear_to_srgb_slice(values: &mut [f32]) =>
-        x16 = crate::kernels::float::x16::linear_to_srgb_slice,
-        x8 = crate::kernels::float::x8::linear_to_srgb_slice,
-        x4 = crate::kernels::float::x4::linear_to_srgb_slice,
+        slice = kf::linear_to_srgb_slice,
         lane = crate::lanes::linear_to_srgb;
 }
 
@@ -206,11 +201,11 @@ fn srgb_rgba_x4<T: magetypes::simd::backends::F32x4Backend, const DECODE: bool>(
     values: &mut [f32],
 ) {
     for pixel in values.as_chunks_mut::<4>().0 {
-        let original = magetypes::simd::generic::f32x4::load_t(token, pixel);
+        let original = f32x4::load_t(token, pixel);
         let converted = if DECODE {
-            crate::kernels::float::x4::srgb_to_linear_vector(token, original)
+            srgb_to_linear_vector(token, original)
         } else {
-            crate::kernels::float::x4::linear_to_srgb_vector(token, original)
+            linear_to_srgb_vector(token, original)
         };
         converted.with_rgba_alpha(original).store(pixel);
     }
@@ -347,9 +342,7 @@ dispatch_plain_slice! {
     /// assert!(values[4] > 1.0);  // super-white preserved
     /// ```
     pub fn srgb_to_linear_extended_slice(values: &mut [f32]) =>
-        x16 = crate::kernels::float::x16::srgb_to_linear_extended_slice,
-        x8 = crate::kernels::float::x8::srgb_to_linear_extended_slice,
-        x4 = crate::kernels::float::x4::srgb_to_linear_extended_slice,
+        slice = kf::srgb_to_linear_extended_slice,
         lane = crate::lanes::srgb_to_linear_extended;
 }
 
@@ -391,9 +384,7 @@ dispatch_plain_slice! {
     /// assert!(values[4] > 1.0);  // super-white preserved
     /// ```
     pub fn linear_to_srgb_extended_slice(values: &mut [f32]) =>
-        x16 = crate::kernels::float::x16::linear_to_srgb_extended_slice,
-        x8 = crate::kernels::float::x8::linear_to_srgb_extended_slice,
-        x4 = crate::kernels::float::x4::linear_to_srgb_extended_slice,
+        slice = kf::linear_to_srgb_extended_slice,
         lane = crate::lanes::linear_to_srgb_extended;
 }
 
@@ -406,11 +397,11 @@ fn extended_rgba_slow_x16<T: magetypes::simd::backends::F32x16Convert, const DEC
     token: T,
     chunk: &mut [f32; 16],
 ) {
-    let original = magetypes::simd::generic::f32x16::load_t(token, chunk);
+    let original = f32x16::load_t(token, chunk);
     let converted = if DECODE {
-        crate::kernels::float::x16::srgb_to_linear_extended_vector(token, original)
+        kf::srgb_to_linear_extended_vector(token, original)
     } else {
-        crate::kernels::float::x16::linear_to_srgb_extended_vector(token, original)
+        kf::linear_to_srgb_extended_vector(token, original)
     };
     converted.with_rgba_alpha(original).store(chunk);
 }
@@ -425,11 +416,11 @@ fn extended_rgba_x16<T: magetypes::simd::backends::F32x16Convert, const DECODE: 
         values,
         token,
         |chunk| {
-            let original = magetypes::simd::generic::f32x16::load_t(token, chunk);
+            let original = f32x16::load_t(token, chunk);
             let res = if DECODE {
-                crate::kernels::float::x16::try_srgb_to_linear_extended_vector(token, original)
+                kf::try_srgb_to_linear_extended_vector(token, original)
             } else {
-                crate::kernels::float::x16::try_linear_to_srgb_extended_vector(token, original)
+                kf::try_linear_to_srgb_extended_vector(token, original)
             };
             match res {
                 Some(converted) => {
@@ -449,11 +440,11 @@ fn extended_rgba_x4<T: magetypes::simd::backends::F32x4Convert, const DECODE: bo
     values: &mut [f32],
 ) {
     for pixel in values.as_chunks_mut::<4>().0 {
-        let original = magetypes::simd::generic::f32x4::load_t(token, pixel);
+        let original = f32x4::load_t(token, pixel);
         let converted = if DECODE {
-            crate::kernels::float::x4::srgb_to_linear_extended_vector(token, original)
+            kf::srgb_to_linear_extended_vector(token, original)
         } else {
-            crate::kernels::float::x4::linear_to_srgb_extended_vector(token, original)
+            kf::linear_to_srgb_extended_vector(token, original)
         };
         converted.with_rgba_alpha(original).store(pixel);
     }
@@ -599,11 +590,10 @@ fn premultiply_rgba_x16<T: magetypes::simd::backends::F32x16Backend>(token: T, v
 #[inline(always)]
 fn premultiply_rgba_x4<T: magetypes::simd::backends::F32x4Backend>(token: T, values: &mut [f32]) {
     for pixel in values.as_chunks_mut::<4>().0 {
-        let original = magetypes::simd::generic::f32x4::load_t(token, pixel);
-        (crate::kernels::float::x4::srgb_to_linear_vector(token, original)
-            * original.broadcast_rgba_alpha())
-        .with_rgba_alpha(original)
-        .store(pixel);
+        let original = f32x4::load_t(token, pixel);
+        (srgb_to_linear_vector(token, original) * original.broadcast_rgba_alpha())
+            .with_rgba_alpha(original)
+            .store(pixel);
     }
 }
 
@@ -711,14 +701,13 @@ fn unpremultiply_rgba_x16<T: magetypes::simd::backends::F32x16Backend>(
 
 #[inline(always)]
 fn unpremultiply_rgba_x4<T: magetypes::simd::backends::F32x4Backend>(token: T, values: &mut [f32]) {
-    let one = magetypes::simd::generic::f32x4::splat_t(token, 1.0);
-    let threshold =
-        magetypes::simd::generic::f32x4::splat_t(token, crate::UNPREMUL_ALPHA_THRESHOLD);
+    let one = f32x4::splat_t(token, 1.0);
+    let threshold = f32x4::splat_t(token, crate::UNPREMUL_ALPHA_THRESHOLD);
     for pixel in values.as_chunks_mut::<4>().0 {
-        let original = magetypes::simd::generic::f32x4::load_t(token, pixel);
+        let original = f32x4::load_t(token, pixel);
         let alpha = original.broadcast_rgba_alpha();
         let inv_alpha = (one / alpha) & alpha.simd_gt(threshold);
-        crate::kernels::float::x4::linear_to_srgb_vector(token, original * inv_alpha)
+        linear_to_srgb_vector(token, original * inv_alpha)
             .with_rgba_alpha(original)
             .store(pixel);
     }
@@ -849,16 +838,15 @@ fn linear_to_srgb_u8_x4<
         .in_range()
         .bits();
     let lut = crate::const_luts::linear_to_srgb_u8();
-    let zero = magetypes::simd::generic::f32x4::zero_t(token);
-    let one = magetypes::simd::generic::f32x4::splat_t(token, 1.0);
-    let scale = magetypes::simd::generic::f32x4::splat_t(token, 4095.0);
-    let bias = magetypes::simd::generic::f32x4::splat_t(token, 0.5);
+    let one = f32x4::splat_t(token, 1.0);
+    let scale = f32x4::splat_t(token, 4095.0);
+    let bias = f32x4::splat_t(token, 0.5);
     let mask = magetypes::simd::generic::i32x4::splat_t(token, 0xFFF);
     let (in_chunks, in_rem) = input.as_chunks::<4>();
     let (out_chunks, out_rem) = output.as_chunks_mut::<4>();
     for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-        let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
-        let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+        let v = f32x4::from_array_t(token, *inp);
+        let clamped = v.floor_zero().min_fast(one);
         let idx_f = clamped.mla(scale, bias);
         let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
         out[0] = lut[idx_i[0] as u32 as usize];
@@ -885,16 +873,15 @@ fn linear_to_srgb_u8_x16<
         .in_range()
         .bits();
     let lut = crate::const_luts::linear_to_srgb_u8();
-    let zero = magetypes::simd::generic::f32x16::zero_t(token);
-    let one = magetypes::simd::generic::f32x16::splat_t(token, 1.0);
-    let scale = magetypes::simd::generic::f32x16::splat_t(token, 4095.0);
-    let bias = magetypes::simd::generic::f32x16::splat_t(token, 0.5);
+    let one = f32x16::splat_t(token, 1.0);
+    let scale = f32x16::splat_t(token, 4095.0);
+    let bias = f32x16::splat_t(token, 0.5);
     let mask = magetypes::simd::generic::i32x16::splat_t(token, 0xFFF);
     let (in_chunks, in_rem) = input.as_chunks::<16>();
     let (out_chunks, out_rem) = output.as_chunks_mut::<16>();
     for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-        let v = magetypes::simd::generic::f32x16::from_array_t(token, *inp);
-        let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+        let v = f32x16::from_array_t(token, *inp);
+        let clamped = v.floor_zero().min_fast(one);
         let idx_f = clamped.mla(scale, bias);
         let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
         for i in 0..16 {
@@ -975,13 +962,9 @@ fn srgb_u16_to_linear_tail_x4<T: magetypes::simd::backends::F32x4Backend>(
     let n = in_rem.len().min(out_rem.len()) & 3;
     let mut padded = [0u16; 4];
     padded[..n].copy_from_slice(&in_rem[..n]);
-    let v = magetypes::simd::generic::f32x4::from_u16_t(token, &padded)
-        * magetypes::simd::generic::f32x4::splat_t(token, 1.0 / 65535.0);
-    let conv = crate::kernels::float::x4::srgb_to_linear_vector_cfg::<
-        _,
-        { crate::kernels::float::cfg::SRGB_UNIT_NONNEG },
-    >(token, v)
-    .to_array();
+    let v = f32x4::from_u16_t(token, &padded) * f32x4::splat_t(token, 1.0 / 65535.0);
+    let conv =
+        kf::srgb_to_linear_vector_cfg::<_, 4, { kf::cfg::SRGB_UNIT_NONNEG }>(token, v).to_array();
     out_rem[..n].copy_from_slice(&conv[..n]);
 }
 
@@ -993,14 +976,11 @@ fn srgb_u16_to_linear_x4<T: magetypes::simd::backends::F32x4Backend>(
 ) {
     let (in_chunks, in_rem) = input.as_chunks::<4>();
     let (out_chunks, out_rem) = output.as_chunks_mut::<4>();
-    let inv_65535 = magetypes::simd::generic::f32x4::splat_t(token, 1.0 / 65535.0);
+    let inv_65535 = f32x4::splat_t(token, 1.0 / 65535.0);
     for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-        let v = magetypes::simd::generic::f32x4::from_u16_t(token, inp) * inv_65535;
-        *out = crate::kernels::float::x4::srgb_to_linear_vector_cfg::<
-            _,
-            { crate::kernels::float::cfg::SRGB_UNIT_NONNEG },
-        >(token, v)
-        .to_array();
+        let v = f32x4::from_u16_t(token, inp) * inv_65535;
+        *out = kf::srgb_to_linear_vector_cfg::<_, 4, { kf::cfg::SRGB_UNIT_NONNEG }>(token, v)
+            .to_array();
     }
     if !in_rem.is_empty() {
         srgb_u16_to_linear_tail_x4(token, in_rem, out_rem);
@@ -1018,13 +998,9 @@ fn srgb_u16_to_linear_tail_x16<T: magetypes::simd::backends::F32x16Backend>(
     let n = in_rem.len().min(out_rem.len()) & 15;
     let mut padded = [0u16; 16];
     padded[..n].copy_from_slice(&in_rem[..n]);
-    let v = magetypes::simd::generic::f32x16::from_u16_t(token, &padded)
-        * magetypes::simd::generic::f32x16::splat_t(token, 1.0 / 65535.0);
-    let conv = crate::kernels::float::x16::srgb_to_linear_vector_cfg::<
-        _,
-        { crate::kernels::float::cfg::SRGB_UNIT_NONNEG },
-    >(token, v)
-    .to_array();
+    let v = f32x16::from_u16_t(token, &padded) * f32x16::splat_t(token, 1.0 / 65535.0);
+    let conv =
+        kf::srgb_to_linear_vector_cfg::<_, 16, { kf::cfg::SRGB_UNIT_NONNEG }>(token, v).to_array();
     out_rem[..n].copy_from_slice(&conv[..n]);
 }
 
@@ -1037,14 +1013,11 @@ fn srgb_u16_to_linear_x16<T: magetypes::simd::backends::F32x16Backend>(
 ) {
     let (in_chunks, in_rem) = input.as_chunks::<16>();
     let (out_chunks, out_rem) = output.as_chunks_mut::<16>();
-    let inv_65535 = magetypes::simd::generic::f32x16::splat_t(token, 1.0 / 65535.0);
+    let inv_65535 = f32x16::splat_t(token, 1.0 / 65535.0);
     for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-        let v = magetypes::simd::generic::f32x16::from_u16_t(token, inp) * inv_65535;
-        *out = crate::kernels::float::x16::srgb_to_linear_vector_cfg::<
-            _,
-            { crate::kernels::float::cfg::SRGB_UNIT_NONNEG },
-        >(token, v)
-        .to_array();
+        let v = f32x16::from_u16_t(token, inp) * inv_65535;
+        *out = kf::srgb_to_linear_vector_cfg::<_, 16, { kf::cfg::SRGB_UNIT_NONNEG }>(token, v)
+            .to_array();
     }
     if !in_rem.is_empty() {
         srgb_u16_to_linear_tail_x16(token, in_rem, out_rem);
@@ -1115,13 +1088,10 @@ fn linear_to_srgb_u16_tail_x4<T: magetypes::simd::backends::F32x4Convert>(
     let n = in_rem.len().min(out_rem.len()) & 3;
     let mut padded = [0.0f32; 4];
     padded[..n].copy_from_slice(&in_rem[..n]);
-    let linear = magetypes::simd::generic::f32x4::from_array_t(token, padded);
-    let srgb = crate::kernels::float::x4::linear_to_srgb_vector(token, linear);
+    let linear = f32x4::from_array_t(token, padded);
+    let srgb = linear_to_srgb_vector(token, linear);
     let conv = srgb
-        .mla(
-            magetypes::simd::generic::f32x4::splat_t(token, 65535.0),
-            magetypes::simd::generic::f32x4::splat_t(token, 0.5),
-        )
+        .mla(f32x4::splat_t(token, 65535.0), f32x4::splat_t(token, 0.5))
         .to_u16_with::<TRUNC>();
     out_rem[..n].copy_from_slice(&conv[..n]);
 }
@@ -1139,11 +1109,11 @@ fn linear_to_srgb_u16_x4<T: magetypes::simd::backends::F32x4Convert>(
         .bits();
     let (in_chunks, in_rem) = input.as_chunks::<4>();
     let (out_chunks, out_rem) = output.as_chunks_mut::<4>();
-    let scale = magetypes::simd::generic::f32x4::splat_t(token, 65535.0);
-    let bias = magetypes::simd::generic::f32x4::splat_t(token, 0.5);
+    let scale = f32x4::splat_t(token, 65535.0);
+    let bias = f32x4::splat_t(token, 0.5);
     for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-        let linear = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
-        let srgb = crate::kernels::float::x4::linear_to_srgb_vector(token, linear);
+        let linear = f32x4::from_array_t(token, *inp);
+        let srgb = linear_to_srgb_vector(token, linear);
         *out = srgb.mla(scale, bias).to_u16_with::<TRUNC>();
     }
     if !in_rem.is_empty() {
@@ -1395,10 +1365,9 @@ fn linear_to_srgb_u8_rgba_x4<
         .in_range()
         .bits();
     let lut = crate::const_luts::linear_to_srgb_u8();
-    let zero = magetypes::simd::generic::f32x4::zero_t(token);
-    let one = magetypes::simd::generic::f32x4::splat_t(token, 1.0);
-    let scale = magetypes::simd::generic::f32x4::splat_t(token, 4095.0);
-    let bias = magetypes::simd::generic::f32x4::splat_t(token, 0.5);
+    let one = f32x4::splat_t(token, 1.0);
+    let scale = f32x4::splat_t(token, 4095.0);
+    let bias = f32x4::splat_t(token, 0.5);
     let mask = magetypes::simd::generic::i32x4::splat_t(token, 0xFFF);
     for (inp, out) in input
         .as_chunks::<4>()
@@ -1406,8 +1375,8 @@ fn linear_to_srgb_u8_rgba_x4<
         .iter()
         .zip(output.as_chunks_mut::<4>().0.iter_mut())
     {
-        let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
-        let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+        let v = f32x4::from_array_t(token, *inp);
+        let clamped = v.floor_zero().min_fast(one);
         let idx_f = clamped.mla(scale, bias);
         let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
         out[0] = lut[idx_i[0] as u32 as usize];
@@ -1433,16 +1402,15 @@ fn linear_to_srgb_u8_rgba_x16<
         .in_range()
         .bits();
     let lut = crate::const_luts::linear_to_srgb_u8();
-    let zero = magetypes::simd::generic::f32x16::zero_t(token);
-    let one = magetypes::simd::generic::f32x16::splat_t(token, 1.0);
-    let scale = magetypes::simd::generic::f32x16::splat_t(token, 4095.0);
-    let bias = magetypes::simd::generic::f32x16::splat_t(token, 0.5);
+    let one = f32x16::splat_t(token, 1.0);
+    let scale = f32x16::splat_t(token, 4095.0);
+    let bias = f32x16::splat_t(token, 0.5);
     let mask = magetypes::simd::generic::i32x16::splat_t(token, 0xFFF);
     let (in_chunks, in_rem) = input.as_chunks::<16>();
     let (out_chunks, out_rem) = output.as_chunks_mut::<16>();
     for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-        let v = magetypes::simd::generic::f32x16::load_t(token, inp);
-        let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+        let v = f32x16::load_t(token, inp);
+        let clamped = v.floor_zero().min_fast(one);
         let idx_f = clamped.mla(scale, bias);
         let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
         let alphas = token.quantize_alpha_rgba16(v);
@@ -1887,18 +1855,17 @@ fn linear_to_srgb_u16_rgba_fast_x4<T: magetypes::simd::backends::F32x4Convert>(
         .bits();
     let lut = crate::u16_lut::encode_lut();
     let max_idx = crate::u16_lut::ENCODE_LUT_N - 1;
-    let zero = magetypes::simd::generic::f32x4::zero_t(token);
-    let one = magetypes::simd::generic::f32x4::splat_t(token, 1.0);
-    let scale = magetypes::simd::generic::f32x4::splat_t(token, crate::u16_lut::ENCODE_SQRT_SCALE);
-    let bias = magetypes::simd::generic::f32x4::splat_t(token, 0.5);
+    let one = f32x4::splat_t(token, 1.0);
+    let scale = f32x4::splat_t(token, crate::u16_lut::ENCODE_SQRT_SCALE);
+    let bias = f32x4::splat_t(token, 0.5);
     for (inp, out) in input
         .as_chunks::<4>()
         .0
         .iter()
         .zip(output.as_chunks_mut::<4>().0.iter_mut())
     {
-        let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
-        let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+        let v = f32x4::from_array_t(token, *inp);
+        let clamped = v.floor_zero().min_fast(one);
         let idx_f = clamped.fast_sqrt().mla(scale, bias);
         let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
         out[0] = lut[(idx_i[0] as u32 as usize).min(max_idx)];
@@ -1921,15 +1888,14 @@ fn linear_to_srgb_u16_rgba_fast_x16<T: magetypes::simd::backends::F32x16Convert>
         .bits();
     let lut = crate::u16_lut::encode_lut();
     let max_idx = crate::u16_lut::ENCODE_LUT_N - 1;
-    let zero = magetypes::simd::generic::f32x16::zero_t(token);
-    let one = magetypes::simd::generic::f32x16::splat_t(token, 1.0);
-    let scale = magetypes::simd::generic::f32x16::splat_t(token, crate::u16_lut::ENCODE_SQRT_SCALE);
-    let bias = magetypes::simd::generic::f32x16::splat_t(token, 0.5);
+    let one = f32x16::splat_t(token, 1.0);
+    let scale = f32x16::splat_t(token, crate::u16_lut::ENCODE_SQRT_SCALE);
+    let bias = f32x16::splat_t(token, 0.5);
     let (in_chunks, in_rem) = input.as_chunks::<16>();
     let (out_chunks, out_rem) = output.as_chunks_mut::<16>();
     for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-        let v = magetypes::simd::generic::f32x16::from_array_t(token, *inp);
-        let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+        let v = f32x16::from_array_t(token, *inp);
+        let clamped = v.floor_zero().min_fast(one);
         let idx_f = clamped.fast_sqrt().mla(scale, bias);
         let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
         for px in 0..4 {
@@ -2028,7 +1994,7 @@ pub fn gamma_to_linear_slice(values: &mut [f32], gamma: f32) {
     if let Some(t) = X64V4Token::summon() {
         #[arcane]
         fn run_v4(t: X64V4Token, values: &mut [f32], gamma: f32) {
-            crate::kernels::float::x16::gamma_to_linear_slice(t, values, gamma);
+            kf::gamma_to_linear_slice::<f32x16<_>, 16>(t, values, gamma);
         }
         return run_v4(t, values, gamma);
     }
@@ -2036,7 +2002,7 @@ pub fn gamma_to_linear_slice(values: &mut [f32], gamma: f32) {
     if let Some(t) = X64V3Token::summon() {
         #[arcane]
         fn run_v3(t: X64V3Token, values: &mut [f32], gamma: f32) {
-            crate::kernels::float::x8::gamma_to_linear_slice(t, values, gamma);
+            kf::gamma_to_linear_slice::<f32x8<_>, 8>(t, values, gamma);
         }
         return run_v3(t, values, gamma);
     }
@@ -2044,7 +2010,7 @@ pub fn gamma_to_linear_slice(values: &mut [f32], gamma: f32) {
     if let Some(t) = NeonToken::summon() {
         #[arcane]
         fn run_neon(t: NeonToken, values: &mut [f32], gamma: f32) {
-            crate::kernels::float::x4::gamma_to_linear_slice(t, values, gamma);
+            kf::gamma_to_linear_slice::<f32x4<_>, 4>(t, values, gamma);
         }
         return run_neon(t, values, gamma);
     }
@@ -2052,7 +2018,7 @@ pub fn gamma_to_linear_slice(values: &mut [f32], gamma: f32) {
     if let Some(t) = Wasm128Token::summon() {
         #[arcane]
         fn run_wasm128(t: Wasm128Token, values: &mut [f32], gamma: f32) {
-            crate::kernels::float::x4::gamma_to_linear_slice(t, values, gamma);
+            kf::gamma_to_linear_slice::<f32x4<_>, 4>(t, values, gamma);
         }
         return run_wasm128(t, values, gamma);
     }
@@ -2064,11 +2030,7 @@ pub fn gamma_to_linear_slice(values: &mut [f32], gamma: f32) {
     {
         #[attune(wasm128)]
         fn run_relaxed(values: &mut [f32], gamma: f32) {
-            crate::kernels::float::x4::gamma_to_linear_slice(
-                Wasm128Token::from_context(),
-                values,
-                gamma,
-            );
+            kf::gamma_to_linear_slice::<f32x4<_>, 4>(Wasm128Token::from_context(), values, gamma);
         }
         run_relaxed(values, gamma);
     }
@@ -2082,7 +2044,7 @@ pub fn gamma_to_linear_slice(values: &mut [f32], gamma: f32) {
             *v = crate::lanes::gamma_to_linear(*v, gamma);
         }
     } else {
-        crate::kernels::float::x4::gamma_to_linear_slice(ScalarToken, values, gamma);
+        kf::gamma_to_linear_slice::<f32x4<_>, 4>(ScalarToken, values, gamma);
     }
 }
 
@@ -2177,9 +2139,7 @@ dispatch_plain_slice! {
     /// Uses AVX-512 (16-wide), AVX2+FMA (8-wide), NEON (4-wide), WASM SIMD128
     /// (4-wide), or scalar depending on CPU.
     pub fn bt709_to_linear_slice(values: &mut [f32]) =>
-        x16 = crate::tf::bt709::bt709_to_linear_slice_x16,
-        x8 = crate::tf::bt709::bt709_to_linear_slice_x8,
-        x4 = crate::tf::bt709::bt709_to_linear_slice_x4,
+        slice = crate::tf::bt709::bt709_to_linear_slice,
         lane = crate::lanes::bt709_to_linear;
 }
 
@@ -2194,9 +2154,7 @@ dispatch_plain_slice! {
     /// Uses AVX-512 (16-wide), AVX2+FMA (8-wide), NEON (4-wide), WASM SIMD128
     /// (4-wide), or scalar depending on CPU.
     pub fn linear_to_bt709_slice(values: &mut [f32]) =>
-        x16 = crate::tf::bt709::linear_to_bt709_slice_x16,
-        x8 = crate::tf::bt709::linear_to_bt709_slice_x8,
-        x4 = crate::tf::bt709::linear_to_bt709_slice_x4,
+        slice = crate::tf::bt709::linear_to_bt709_slice,
         lane = crate::lanes::linear_to_bt709;
 }
 
@@ -2211,9 +2169,7 @@ dispatch_plain_slice! {
     /// Uses AVX-512 (16-wide), AVX2+FMA (8-wide), NEON (4-wide), WASM SIMD128
     /// (4-wide), or scalar depending on CPU.
     pub fn pq_to_linear_slice(values: &mut [f32]) =>
-        x16 = crate::tf::pq::pq_to_linear_slice_x16,
-        x8 = crate::tf::pq::pq_to_linear_slice_x8,
-        x4 = crate::tf::pq::pq_to_linear_slice_x4,
+        slice = crate::tf::pq::pq_to_linear_slice,
         lane = crate::lanes::pq_to_linear;
 }
 
@@ -2228,9 +2184,7 @@ dispatch_plain_slice! {
     /// Uses AVX-512 (16-wide), AVX2+FMA (8-wide), NEON (4-wide), WASM SIMD128
     /// (4-wide), or scalar depending on CPU.
     pub fn linear_to_pq_slice(values: &mut [f32]) =>
-        x16 = crate::tf::pq::linear_to_pq_slice_x16,
-        x8 = crate::tf::pq::linear_to_pq_slice_x8,
-        x4 = crate::tf::pq::linear_to_pq_slice_x4,
+        slice = crate::tf::pq::linear_to_pq_slice,
         lane = crate::lanes::linear_to_pq;
 }
 
@@ -2245,9 +2199,7 @@ dispatch_plain_slice! {
     /// Uses AVX-512 (16-wide), AVX2+FMA (8-wide), NEON (4-wide), WASM SIMD128
     /// (4-wide), or scalar depending on CPU.
     pub fn hlg_to_linear_slice(values: &mut [f32]) =>
-        x16 = crate::tf::hlg::hlg_to_linear_slice_x16,
-        x8 = crate::tf::hlg::hlg_to_linear_slice_x8,
-        x4 = crate::tf::hlg::hlg_to_linear_slice_x4,
+        slice = crate::tf::hlg::hlg_to_linear_slice,
         lane = crate::lanes::hlg_to_linear;
 }
 
@@ -2262,9 +2214,7 @@ dispatch_plain_slice! {
     /// Uses AVX-512 (16-wide), AVX2+FMA (8-wide), NEON (4-wide), WASM SIMD128
     /// (4-wide), or scalar depending on CPU.
     pub fn linear_to_hlg_slice(values: &mut [f32]) =>
-        x16 = crate::tf::hlg::linear_to_hlg_slice_x16,
-        x8 = crate::tf::hlg::linear_to_hlg_slice_x8,
-        x4 = crate::tf::hlg::linear_to_hlg_slice_x4,
+        slice = crate::tf::hlg::linear_to_hlg_slice,
         lane = crate::lanes::linear_to_hlg;
 }
 

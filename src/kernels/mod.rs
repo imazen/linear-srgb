@@ -25,7 +25,7 @@ pub(crate) fn finish_tail_cold<C: Copy, const N: usize>(
 /// function contains only a single copy of the SIMD loop body and no stack
 /// tail buffer.
 macro_rules! map_slice_inline {
-    ($values:expr, $width:literal, $ctx:expr, |$chunk:ident| $body:expr, $tail_fn:expr) => {{
+    ($values:expr, $width:tt, $ctx:expr, |$chunk:ident| $body:expr, $tail_fn:expr) => {{
         let (chunks, remainder) = ($values).as_chunks_mut::<$width>();
         for slot in chunks {
             let $chunk: [f32; $width] = *slot;
@@ -86,7 +86,7 @@ pub(crate) fn slow_chunk_cold<C: Copy, const N: usize>(
 /// lane or a `< N` trailing remainder. Patches only the failing chunk and
 /// continues the fast SIMD loop for the rest of the slice.
 macro_rules! map_slice_try_inline {
-    ($values:expr, $width:literal, $ctx:expr, |$chunk:ident| $fast:expr, $slow_fn:expr) => {{
+    ($values:expr, $width:tt, $ctx:expr, |$chunk:ident| $fast:expr, $slow_fn:expr) => {{
         let (chunks, remainder) = ($values).as_chunks_mut::<$width>();
         for slot in chunks {
             let $chunk: [f32; $width] = *slot;
