@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased] · 0.6.13
+## [0.6.13] - 2026-12-02
 
 This release improves near-black PQ conversion and makes slice results
 independent of where a sample lands in a SIMD block. It adds four
