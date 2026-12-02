@@ -1,7 +1,8 @@
 //! Precomputed sRGB tables for caller-selected resolutions.
 //!
-//! Use [`LinearizationTable`] for discrete sRGB codes and [`EncodingTable`]
-//! for uniformly spaced linear-light samples. For standard U8 and U16
+//! Use [`LinearizationTable`](crate::lut::LinearizationTable) for discrete
+//! sRGB codes and [`EncodingTable`](crate::lut::EncodingTable) for uniformly
+//! spaced linear-light samples. For standard U8 and U16
 //! conversion, the free functions in [`crate::default`] already handle
 //! normalization and quantization.
 
