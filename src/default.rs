@@ -1,12 +1,12 @@
 //! Recommended API for sRGB ↔ linear conversion.
 //!
-//! This module re-exports the optimal implementation for each use case:
-//!
-//! - **Single f32 values**: Rational polynomial (~14 ULP max, perfectly
-//!   monotonic — no `powf`)
-//! - **Single u8/u16 values**: LUT lookup (zero math)
-//! - **Slices**: SIMD-accelerated with runtime CPU dispatch
-//! - **Custom gamma**: Pure power function (f32, slices)
+//! - **Clamped sRGB f32** uses the same rational polynomial for single values
+//!   and slices, with runtime SIMD dispatch where available.
+//! - **8-bit sRGB** uses small lookup tables in both directions.
+//! - **16-bit sRGB** uses a lazy decode table for single values and RGBA
+//!   slices with `std`. Plain slice decode and ordinary encode evaluate the
+//!   curve directly. The opt-in `_fast` encoders use a lazy table with `std`
+//!   and can differ by one u16 code on an integer round trip.
 //!
 //! For platform `powf()` conversions with C0-continuous constants, see [`crate::precise`].
 //!
@@ -27,6 +27,26 @@
 //! let mut values = vec![0.5f32; 10000];
 //! srgb_to_linear_slice(&mut values);  // SIMD-accelerated
 //! linear_to_srgb_slice(&mut values);
+//! ```
+
+//! # Matching batch results in a tail
+//!
+//! The clamped single-value functions match their slice forms bit for bit
+//! under the same arithmetic policy. Native paths use fused multiply-add.
+//! On WASM, enable `precise-portable` to require fused rounding even if the
+//! engine lacks hardware fusion. The f32 polynomial can have small reversals
+//! between adjacent inputs.
+//!
+//! Slices handle partial final vectors. A caller with its own chunking loop
+//! can process a remainder with the single-value functions or with the same
+//! slice function it used for the bulk.
+//!
+//! ```rust
+//! use linear_srgb::default::{srgb_to_linear, srgb_to_linear_slice};
+//!
+//! let mut bulk = [0.125_f32; 16];
+//! srgb_to_linear_slice(&mut bulk);
+//! assert_eq!(bulk[0].to_bits(), srgb_to_linear(0.125).to_bits());
 //! ```
 
 #[archmage::attune(_*_t)]
@@ -56,7 +76,7 @@ pub fn linear_to_srgb(linear: f32) -> f32 {
 }
 
 // ============================================================================
-// Single-value sRGB integer (LUT lookup — zero math)
+// Single-value integer sRGB
 // ============================================================================
 
 pub use crate::scalar::{

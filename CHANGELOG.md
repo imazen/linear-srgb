@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+- `default::srgb_to_linear` and `default::linear_to_srgb` now return the same
+  clamped f32 bits as their slice counterparts, so caller-written scalar tails
+  match the vectorized body. They use one-lane f32 evaluation with hardware
+  FMA on supported native CPUs. Some single-value results change by a few
+  ULPs and inherit the slice polynomial's small reversals at adjacent inputs.
+
 ## [0.6.13] - 2026-12-02
 
 This release improves near-black PQ conversion and makes slice results

@@ -3,7 +3,7 @@
 //! These functions use the mathematical sRGB transfer function with `powf()`,
 //! with platform libm rounding (sampled max 6 ULP vs the f64 reference).
 //! For faster alternatives, use [`crate::default`] which provides rational
-//! polynomial approximations (~14 ULP max, ~0.5 ULP avg, perfectly monotonic).
+//! polynomial approximations for clamped sRGB.
 //!
 //! # Constants: C0-continuous (moxcms)
 //!

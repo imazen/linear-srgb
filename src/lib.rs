@@ -6,7 +6,8 @@
 //!
 //! # Module Organization
 //!
-//! - [`default`] — **Start here.** Rational polynomial for f32, LUT for integers, SIMD for slices.
+//! - [`default`] — **Start here.** Matching clamped sRGB f32 scalar and slice
+//!   results, SIMD batch conversion, and integer conversion.
 //! - [`precise`] — Platform `powf()` with C0-continuous constants. f32/f64, extended range. Slower.
 //! - [`target_features`] — Array/slice conversions inside matching CPU-feature functions.
 //! - [`tokens`] — Deprecated token-taking compatibility API (queued for removal in 0.7.0).
@@ -224,11 +225,10 @@ extern crate std;
 // Public modules
 // ============================================================================
 
-/// Recommended API with optimal implementations for each use case.
+/// Recommended API for single values and SIMD-dispatched batch conversion.
 ///
-/// Uses a rational polynomial for single f32 values (≤14 ULP, perfectly
-/// monotonic), LUT for integer types, and SIMD-dispatched batch processing
-/// for slices.
+/// The clamped f32 sRGB functions use the same rational polynomial for
+/// single values and slices.
 pub mod default;
 
 /// Platform `powf()`-based conversions with C0-continuous constants.

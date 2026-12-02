@@ -29,6 +29,10 @@ Plain and RGBA paths produced identical RGB bits across that grid and
 The [pre-merge PR #30 comparison](PR30.md) preserves the output history
 from the original fixtures at `c5b83e3e`.
 
+The clamped single-value `default::srgb_to_linear` and
+`default::linear_to_srgb` fixture rows now use the already frozen hashes from
+their corresponding slice grids. All other rows retain their 0.6.13 hashes.
+
 ## Stored data and coverage
 
 Large output arrays are never stored. Each row records a case name, output-word
@@ -67,14 +71,14 @@ The hash encoding is portable across ISAs, but the test selects an independent
 golden profile for each ISA/arithmetic policy. Passing those checks detects
 drift within a profile; it does **not** enforce cross-ISA output equality.
 
-Comparing the 0.6.13 captures, normalizing only corresponding x4 token
+Comparing the current fixtures, normalizing only corresponding x4 token
 function suffixes and excluding x86-only x8/x16 APIs:
 
 | Compared with x86-64 | Regular-grid streams identical | Changed edge chunks | Changed tail streams |
 | --- | --- | --- | --- |
 | ARM64 | 99/99 | 0 | 0 |
 | Strict WASM precise-portable | 99/99 | 0 | 0 |
-| Strict WASM default | 17/99 | 78 | 52 |
+| Strict WASM default | 15/99 | 80 | 52 |
 
 The regular-grid comparison covers the first 65,536 outputs of each common
 grid stream, excluding the appended 256 edge inputs and the separate tail
