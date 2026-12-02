@@ -48,6 +48,78 @@ fn issue_32_srgb_scalar_body_and_tail_share_arithmetic() {
     }
 }
 
+#[test]
+fn extended_srgb_power_matches_across_slice_shapes() {
+    type Conversion = (fn(&mut [f32]), fn(&mut [f32]), &'static [(u32, u32)]);
+    let conversions: [Conversion; 2] = [
+        (
+            d::srgb_to_linear_extended_slice,
+            d::srgb_to_linear_extended_rgba_slice,
+            &[
+                (0x4100_0001, 0x4303_71cc), // First sample above the decode fit.
+                (0x4100_636b, 0x4304_65a6), // Previously differed on macOS.
+                (0x5900_0000, 0x7c94_870c), // Last input for the bounded power.
+                (0x5900_0001, 0x7c94_870f), // First input for the full-domain power.
+                (0x5a2a_2426, 0x7f7f_ffff), // Last finite decode result.
+                (0x5a2a_2427, 0x7f80_0000), // First overflowing decode result.
+                (0xff7f_ffff, 0xff80_0000), // Negative overflow.
+            ],
+        ),
+        (
+            d::linear_to_srgb_extended_slice,
+            d::linear_to_srgb_extended_rgba_slice,
+            &[
+                (0x4280_0001, 0x40bd_378c), // First sample above the encode fit.
+                (0x4280_4992, 0x40bd_6540), // Previously differed on macOS.
+                (0xde4c_c95a, 0xcc5b_3f44), // Wide negative encode witness.
+                (0x7f7f_0000, 0x5a29_dd34), // Last input for the bounded power.
+                (0x7f7f_0001, 0x5a29_dd34), // First input for the full-domain power.
+                (0x7f7f_ffff, 0x5a2a_242c), // Largest finite input.
+                (0xff80_0000, 0xff80_0000), // Negative infinity.
+            ],
+        ),
+    ];
+    let alpha = f32::from_bits(0x7fc0_1234);
+    let check_tier = |tier: &str| {
+        for (slice, rgba_slice, cases) in conversions {
+            for &(input, expected) in cases {
+                let input = std::hint::black_box(f32::from_bits(input));
+                for len in [1, 17, 33] {
+                    let mut values = vec![input; len];
+                    slice(&mut values);
+                    for (index, value) in values.into_iter().enumerate() {
+                        assert_eq!(
+                            value.to_bits(),
+                            expected,
+                            "{tier}: input {:08x}, length {len}, index {index}",
+                            input.to_bits()
+                        );
+                    }
+
+                    let mut rgba = vec![[input, input, input, alpha]; len];
+                    rgba_slice(rgba.as_flattened_mut());
+                    for pixel in rgba {
+                        assert_eq!(
+                            pixel.map(f32::to_bits),
+                            [expected, expected, expected, alpha.to_bits()],
+                            "{tier}: RGBA input {:08x}, length {len}",
+                            input.to_bits()
+                        );
+                    }
+                }
+            }
+        }
+    };
+    check_tier("default");
+    #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
+    {
+        use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
+        let _ = for_each_token_permutation(CompileTimePolicy::Warn, |perm| {
+            check_tier(&perm.label);
+        });
+    }
+}
+
 fn check(name: &str, f: &dyn Fn(&mut [f32])) {
     let input: Vec<f32> = (0..67).map(|i| (i as f32 * 0.7371).fract()).collect();
     let mut whole = input.clone();

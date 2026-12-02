@@ -31,7 +31,12 @@ const GAMMA_UNCHECKED: u128 = PowfOptions::new()
     .caller()
     .bits();
 
-const FULL_POW: u128 = PowfOptions::new().full_domain().highp().caller().bits();
+const FULL_POW: u128 = PowfOptions::new()
+    .full_domain()
+    .highp()
+    .bit_exact()
+    .caller()
+    .bits();
 
 #[cfg(feature = "transfer")]
 pub(crate) const BT709_DECODE_POWER: u128 = PowfOptions::new()
@@ -121,7 +126,7 @@ pub(crate) fn log2_with_token<T: F32x4Convert>(token: T, x: f32) -> f32 {
 }
 
 #[inline(always)]
-fn full_pow(base: f32, n: f32) -> f32 {
+pub(crate) fn full_pow(base: f32, n: f32) -> f32 {
     Powf::<FULL_POW>::scalar_with_token(ScalarToken, base, n).expect("full power domain")
 }
 
