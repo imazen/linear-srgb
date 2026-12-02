@@ -63,6 +63,13 @@ Wider kernels and fallback functions needed by internal dispatch stay private;
 test-only x8 helpers are not compiled into normal library builds. Integer
 conversion hooks retain their existing architecture coverage.
 
+For sRGB functions with the old `tf_` prefix, use the unprefixed function
+with the same width and CPU suffix. For example, replace
+`tokens::x8::tf_srgb_to_linear_v3(token, samples)` with
+`target_features::x8::srgb_to_linear_v3(samples)` inside the same CPU-feature
+context. The prefixed `target_features` aliases are deprecated in 0.6.14.
+Both names use the same numerical kernel.
+
 The x86 snapshots contain exactly 64 public replacement signatures across
 default and optional feature sets (28 x4 and 36 x8), with no additional public
 function family. Their default-feature module summary is 34 items (32 functions

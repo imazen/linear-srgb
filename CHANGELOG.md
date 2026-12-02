@@ -8,6 +8,23 @@
   FMA on supported native CPUs. Some single-value results change by a few
   ULPs and inherit the slice polynomial's small reversals at adjacent inputs.
 
+### Deprecations
+
+- Use the scalar and slice functions in `default` in place of `SrgbConverter`.
+  Its F32 encoder interpolates a lookup table, so switching to
+  `default::linear_to_srgb` can change the result bits.
+- Use `LinearizationTable<N>` and `EncodingTable<N>` in place of the
+  fixed-size aliases. The corresponding entry counts are 256, 1,024, 4,096,
+  and 65,536. The standalone LUT interpolation helpers are also deprecated.
+  Callers that need the same interpolation can keep it alongside their tables.
+- Use `default::linear_to_srgb_u16_slice` in place of
+  `default::linear_to_srgb_u16_slice_fast`. The ordinary slice encoder evaluates
+  the curve directly and can round to a different U16 code.
+- Use `precise::{pq_to_linear_precise_slice, linear_to_pq_precise_slice}`
+  in place of the aliases in `default`. Remove the `tf_` prefix from the
+  corresponding `target_features` sRGB names. Both name changes retain the
+  same numerical results.
+
 ## [0.6.13] - 2026-12-02
 
 This release improves near-black PQ conversion and makes slice results
