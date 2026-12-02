@@ -8,7 +8,7 @@
 //!
 //! - [`default`] — **Start here.** Matching clamped sRGB f32 scalar and slice
 //!   results, SIMD batch conversion, and integer conversion.
-//! - [`precise`] — Platform `powf()` with C0-continuous constants. f32/f64, extended range. Slower.
+//! - [`precise`] — Formula-based sRGB with C0-continuous constants, f32/f64 and extended range.
 //! - [`target_features`] — Array/slice conversions inside matching CPU-feature functions.
 //! - [`tokens`] — Deprecated token-taking compatibility API (queued for removal in 0.7.0).
 //! - [`lut`] — Lookup tables for custom bit depths (10-bit, 12-bit, 16-bit).

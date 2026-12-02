@@ -2,7 +2,8 @@
 //! Public adapters own no math.
 
 use crate::rational_poly::{
-    LINEAR_SCALE, LINEAR_THRESHOLD, SRGB_THRESHOLD as SRGB_LINEAR_THRESHOLD, TWELVE_92,
+    EXT_L2S_MAX, EXT_S2L_MAX, LINEAR_SCALE, LINEAR_THRESHOLD,
+    SRGB_THRESHOLD as SRGB_LINEAR_THRESHOLD, TWELVE_92,
 };
 use crate::tf::polynomial::Mla;
 use magetypes::{
@@ -73,7 +74,7 @@ fn extended_fallback_lanes<T: F32ScalarBackend, const N: usize, const DECODE: bo
     source: [f32; N],
     mut result: [f32; N],
 ) -> [f32; N] {
-    let fit = if DECODE { 8.0 } else { 64.0 };
+    let fit = if DECODE { EXT_S2L_MAX } else { EXT_L2S_MAX };
     for (s, o) in source.into_iter().zip(&mut result) {
         if s.abs() > fit {
             *o = if DECODE {
@@ -409,7 +410,7 @@ macro_rules! width {
                 v: $float<T>,
             ) -> Option<$float<T>> {
                 let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
-                if abs_v.simd_gt($float::splat_t(token, 8.0)).bitcast_to_i32().any_true() {
+                if abs_v.simd_gt($float::splat_t(token, EXT_S2L_MAX)).bitcast_to_i32().any_true() {
                     None
                 } else {
                     Some(result)
@@ -442,7 +443,7 @@ macro_rules! width {
                 let (abs_v, result) = srgb_to_linear_extended_poly(token, v);
                 if FALLBACK
                     && abs_v
-                        .simd_gt($float::splat_t(token, 8.0))
+                        .simd_gt($float::splat_t(token, EXT_S2L_MAX))
                         .bitcast_to_i32()
                         .any_true()
                 {
@@ -544,7 +545,7 @@ macro_rules! width {
             ) -> Option<$float<T>> {
                 let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
                 if abs_v
-                    .simd_gt($float::splat_t(token, 64.0))
+                    .simd_gt($float::splat_t(token, EXT_L2S_MAX))
                     .bitcast_to_i32()
                     .any_true()
                 {
@@ -581,7 +582,7 @@ macro_rules! width {
                 let (abs_v, result) = linear_to_srgb_extended_poly(token, v);
                 if FALLBACK
                     && abs_v
-                        .simd_gt($float::splat_t(token, 64.0))
+                        .simd_gt($float::splat_t(token, EXT_L2S_MAX))
                         .bitcast_to_i32()
                         .any_true()
                 {

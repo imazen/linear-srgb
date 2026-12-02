@@ -8,7 +8,7 @@
 //!   curve directly. The opt-in `_fast` encoders use a lazy table with `std`
 //!   and can differ by one u16 code on an integer round trip.
 //!
-//! For platform `powf()` conversions with C0-continuous constants, see [`crate::precise`].
+//! For formula-based conversions with C0-continuous constants, see [`crate::precise`].
 //!
 //! # Quick Start
 //!
@@ -55,7 +55,9 @@
 //! 8 for decode and 64 for encode. Beyond those limits they use a portable
 //! power calculation with the same rounding on each backend. Within the fit,
 //! enable `precise-portable` on WASM to match the native fused rounding policy.
-//! The formula-based functions in [`crate::precise`] use platform `powf()`.
+//! The extended functions in [`crate::precise`] share the portable power
+//! calculation beyond the fit. Through the fit they use the formula with
+//! platform `powf()`.
 
 #[archmage::attune(_*_t)]
 fn srgb_to_linear_tier(token: Token, gamma: f32) -> f32 {

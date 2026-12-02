@@ -9,7 +9,8 @@ use archmage::ScalarToken;
 use magetypes::scalar::F32ScalarBackend;
 
 use crate::rational_poly::{
-    EXT_L2S_P, EXT_L2S_Q, EXT_S2L_P, EXT_S2L_Q, LINEAR_SCALE, S2L_P, S2L_Q, SRGB_THRESHOLD,
+    EXT_L2S_MAX, EXT_L2S_P, EXT_L2S_Q, EXT_S2L_MAX, EXT_S2L_P, EXT_S2L_Q, LINEAR_SCALE, S2L_P,
+    S2L_Q, SRGB_THRESHOLD,
 };
 use crate::rational_poly::{L2S_P, L2S_Q, LINEAR_THRESHOLD, TWELVE_92};
 use crate::tf::polynomial::{eval_rational_poly, fast_sqrt_f32, mla_scalar};
@@ -62,7 +63,7 @@ pub(crate) fn linear_to_srgb_u16_with_token<T: F32ScalarBackend>(token: T, v: f3
 
 pub(crate) fn srgb_to_linear_extended(v: f32) -> f32 {
     let magnitude = v.abs();
-    if magnitude > 8.0 {
+    if magnitude > EXT_S2L_MAX {
         return crate::scalar::srgb_to_linear_extended_power(v);
     }
     let result = if magnitude < SRGB_THRESHOLD {
@@ -75,7 +76,7 @@ pub(crate) fn srgb_to_linear_extended(v: f32) -> f32 {
 
 pub(crate) fn linear_to_srgb_extended(v: f32) -> f32 {
     let magnitude = v.abs();
-    if magnitude > 64.0 {
+    if magnitude > EXT_L2S_MAX {
         return crate::scalar::linear_to_srgb_extended_power(ScalarToken, v);
     }
     let result = if magnitude < LINEAR_THRESHOLD {

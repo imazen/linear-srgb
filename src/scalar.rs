@@ -8,6 +8,7 @@
 //! - FMA instructions for the encoding formula
 
 use crate::mlaf::{fmla_f32, fmla_f64};
+use crate::rational_poly::{EXT_L2S_MAX, EXT_S2L_MAX};
 use magemath::powf::{Powf, PowfOptions};
 #[allow(unused_imports)]
 use num_traits::Float; // provides powf/sqrt via libm in no_std
@@ -177,6 +178,8 @@ pub fn srgb_to_linear_extended(gamma: f32) -> f32 {
     let abs_v = gamma.abs();
     if abs_v < SRGB_LINEAR_THRESHOLD_F32 {
         gamma * LINEAR_SCALE_F32
+    } else if abs_v > EXT_S2L_MAX {
+        precise_extended_power::<true>(gamma)
     } else {
         sign * ((abs_v + SRGB_A_F32) / SRGB_A_PLUS_1_F32).powf(GAMMA as f32)
     }
@@ -198,8 +201,41 @@ pub fn linear_to_srgb_extended(linear: f32) -> f32 {
     let abs_v = linear.abs();
     if abs_v < LINEAR_THRESHOLD_F32 {
         linear * 12.92
+    } else if abs_v > EXT_L2S_MAX {
+        precise_extended_power::<false>(linear)
     } else {
         sign * fmla_f32(SRGB_A_PLUS_1_F32, abs_v.powf(INV_GAMMA_F32), -SRGB_A_F32)
+    }
+}
+
+#[inline]
+fn precise_extended_power<const DECODE: bool>(sample: f32) -> f32 {
+    #[cfg(all(feature = "std", target_arch = "x86_64", target_feature = "sse2"))]
+    {
+        use archmage::SimdToken;
+        if let Some(token) = archmage::X64V3Token::summon() {
+            return precise_extended_power_v3::<DECODE>(token, sample);
+        }
+    }
+    precise_extended_power_with_token::<_, DECODE>(archmage::ScalarToken, sample)
+}
+
+// Keep Magemath's f64 power evaluation in the hardware FMA context on x86.
+#[cfg(all(feature = "std", target_arch = "x86_64", target_feature = "sse2"))]
+#[archmage::arcane]
+fn precise_extended_power_v3<const DECODE: bool>(token: archmage::X64V3Token, sample: f32) -> f32 {
+    precise_extended_power_with_token::<_, DECODE>(token, sample)
+}
+
+#[inline(always)]
+fn precise_extended_power_with_token<T: magetypes::scalar::F32ScalarBackend, const DECODE: bool>(
+    token: T,
+    sample: f32,
+) -> f32 {
+    if DECODE {
+        srgb_to_linear_extended_power(sample)
+    } else {
+        linear_to_srgb_extended_power(token, sample)
     }
 }
 
@@ -218,7 +254,7 @@ const DECODE_POWER: u128 = PowfOptions::new()
     .caller()
     .bits();
 const ENCODE_POWER: u128 = PowfOptions::new()
-    .base_range(64.0, ENCODE_POWER_LIMIT)
+    .base_range(EXT_L2S_MAX, ENCODE_POWER_LIMIT)
     .const_exponent(INV_GAMMA_F32)
     .highp()
     .bit_exact()
