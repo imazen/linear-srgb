@@ -78,10 +78,16 @@ pub(crate) trait SimdF32<const N: usize>:
     fn splat(t: Self::Token, v: f32) -> Self;
     fn from_array(t: Self::Token, a: [f32; N]) -> Self;
     fn load(t: Self::Token, src: &[f32; N]) -> Self;
+    fn from_u16(t: Self::Token, src: &[u16; N]) -> Self;
     fn to_array(self) -> [f32; N];
     fn store(self, dst: &mut [f32; N]);
 
+    fn broadcast_rgba_alpha(self) -> Self;
+    fn with_rgba_alpha(self, original: Self) -> Self;
+
     fn abs(self) -> Self;
+    fn round_nearest(self) -> Self;
+    fn recip_approx(self) -> Self;
     fn min_val(self, rhs: Self) -> Self;
     fn min_fast(self, rhs: Self) -> Self;
     fn max_fast(self, rhs: Self) -> Self;
@@ -103,19 +109,24 @@ pub(crate) trait SimdF32<const N: usize>:
     /// Multiply-add with the crate's rounding policy: fused on native and
     /// `precise-portable`, relaxed on default WASM.
     fn mla(self, a: Self, b: Self) -> Self;
+    fn mul_add_relaxed(self, a: Self, b: Self) -> Self;
+    fn mul_neg_add_relaxed(self, a: Self, b: Self) -> Self;
     /// Hardware square root (consistent across SIMD and scalar tiers).
     fn fast_sqrt(self) -> Self;
 }
 
-/// Extension of [`SimdF32`] for mask reductions and `magemath::SimdMath`
-/// operations (requires `F32xNConvert`).
+/// Extension of [`SimdF32`] for mask reductions, integer conversions, and
+/// `magemath::SimdMath` operations (requires `F32xNConvert`).
 pub(crate) trait SimdF32Mask<const N: usize>: SimdF32<N> + magemath::SimdMath {
     fn all_true(self) -> bool;
     fn any_true(self) -> bool;
+    fn to_u16_trunc(self) -> [u16; N];
+    fn to_i32_trunc(self) -> [i32; N];
+    fn to_i32_trunc_masked_12(self) -> [i32; N];
 }
 
 macro_rules! impl_simd_f32 {
-    ($vector:ident, $backend:ident, $convert:ident, $lanes:literal) => {
+    ($vector:ident, $ivector:ident, $backend:ident, $convert:ident, $lanes:literal) => {
         impl<T: $backend> SimdF32<$lanes> for $vector<T> {
             type Token = T;
 
@@ -136,6 +147,10 @@ macro_rules! impl_simd_f32 {
                 Self::load_t(t, src)
             }
             #[inline(always)]
+            fn from_u16(t: T, src: &[u16; $lanes]) -> Self {
+                Self::from_u16_t(t, src)
+            }
+            #[inline(always)]
             fn to_array(self) -> [f32; $lanes] {
                 $vector::to_array(self)
             }
@@ -144,8 +159,25 @@ macro_rules! impl_simd_f32 {
                 $vector::store(self, dst);
             }
             #[inline(always)]
+            fn broadcast_rgba_alpha(self) -> Self {
+                $vector::broadcast_rgba_alpha(self)
+            }
+            #[inline(always)]
+            fn with_rgba_alpha(self, original: Self) -> Self {
+                $vector::with_rgba_alpha(self, original)
+            }
+            #[inline(always)]
             fn abs(self) -> Self {
                 $vector::abs(self)
+            }
+            #[inline(always)]
+            fn round_nearest(self) -> Self {
+                $vector::round(self)
+            }
+            #[inline(always)]
+            fn recip_approx(self) -> Self {
+                const APPROX: u32 = magetypes::numerics::RecipOptions::new().approx().bits();
+                self.recip_with::<APPROX>()
             }
             #[inline(always)]
             fn min_val(self, rhs: Self) -> Self {
@@ -236,6 +268,14 @@ macro_rules! impl_simd_f32 {
                 }
             }
             #[inline(always)]
+            fn mul_add_relaxed(self, a: Self, b: Self) -> Self {
+                $vector::mul_add_relaxed(self, a, b)
+            }
+            #[inline(always)]
+            fn mul_neg_add_relaxed(self, a: Self, b: Self) -> Self {
+                $vector::mul_neg_add_relaxed(self, a, b)
+            }
+            #[inline(always)]
             fn fast_sqrt(self) -> Self {
                 let t = self.token();
                 if t.as_scalar().is_some() {
@@ -255,13 +295,38 @@ macro_rules! impl_simd_f32 {
             fn any_true(self) -> bool {
                 self.bitcast_to_i32().any_true()
             }
+            #[inline(always)]
+            fn to_u16_trunc(self) -> [u16; $lanes] {
+                const TRUNC: u32 = magetypes::numerics::IntConvert::new()
+                    .trunc()
+                    .in_range()
+                    .bits();
+                self.to_u16_with::<TRUNC>()
+            }
+            #[inline(always)]
+            fn to_i32_trunc(self) -> [i32; $lanes] {
+                const TRUNC: u32 = magetypes::numerics::IntConvert::new()
+                    .trunc()
+                    .in_range()
+                    .bits();
+                self.to_i32_with::<TRUNC>().to_array()
+            }
+            #[inline(always)]
+            fn to_i32_trunc_masked_12(self) -> [i32; $lanes] {
+                const TRUNC: u32 = magetypes::numerics::IntConvert::new()
+                    .trunc()
+                    .in_range()
+                    .bits();
+                let mask = $ivector::splat_t(self.token(), 0xFFF);
+                (self.to_i32_with::<TRUNC>() & mask).to_array()
+            }
         }
     };
 }
 
-impl_simd_f32!(f32x4, F32x4Backend, F32x4Convert, 4);
-impl_simd_f32!(f32x8, F32x8Backend, F32x8Convert, 8);
-impl_simd_f32!(f32x16, F32x16Backend, F32x16Convert, 16);
+impl_simd_f32!(f32x4, i32x4, F32x4Backend, F32x4Convert, 4);
+impl_simd_f32!(f32x8, i32x8, F32x8Backend, F32x8Convert, 8);
+impl_simd_f32!(f32x16, i32x16, F32x16Backend, F32x16Convert, 16);
 
 /// Evaluate a polynomial using Horner's method on any width `SimdF32<N>`.
 #[inline(always)]
