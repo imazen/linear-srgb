@@ -64,7 +64,7 @@ fn srgb_rgba_tail<const DECODE: bool>(token: Token, remainder: &mut [f32]) {
     converted.with_rgba_alpha(original).store_prefix(remainder);
 }
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 #[inline(always)]
 fn finish_srgb_rgba_tail<T: archmage::IntoConcreteToken, const DECODE: bool>(
     token: T,
@@ -95,7 +95,7 @@ fn srgb_to_linear_rgba_slice_tier(_token: Token, values: &mut [f32]) {
         }
         return;
     }
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
     {
         let (chunks, remainder) = values.as_chunks_mut::<16>();
         for chunk in chunks {
@@ -176,7 +176,7 @@ fn linear_to_srgb_rgba_slice_tier(_token: Token, values: &mut [f32]) {
         }
         return;
     }
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
     {
         let (chunks, remainder) = values.as_chunks_mut::<16>();
         for chunk in chunks {
