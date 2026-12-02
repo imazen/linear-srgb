@@ -11,6 +11,7 @@ readme = "README.crates.md"
 keywords = ["color", "srgb", "linear", "gamma", "conversion"]
 categories = ["graphics", "multimedia::images", "no-std"]
 exclude = [
+    "AGENTS.md",
     "CLAUDE.md",
     "CONTEXT-HANDOFF.md",
     "FEEDBACK.md",
@@ -36,16 +37,15 @@ exclude = [
     "perf.md",
     # Dev-only reference notes
     "docs/",
-    # Test suite — not needed in the published package
+    # Developer targets are available in the source repository.
+    "apidoc/",
+    "benches/",
+    "examples/",
+    "tango/",
     "tests/",
     # Root .gitignore — not needed by consumers
     ".gitignore",
 ]
-# NOTE: benches/ is intentionally NOT excluded. The three benches below are
-# `harness = false` (zenbench/criterion-compat), so they MUST be declared as
-# explicit `[[bench]]` targets — and a declared target whose source file is
-# excluded makes `cargo package` verification fail. Benches are small (~76 KB).
-
 [package.metadata.docs.rs]
 all-features = true
 
