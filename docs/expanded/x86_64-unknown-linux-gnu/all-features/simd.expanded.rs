@@ -3,7 +3,7 @@
 // Target: x86_64-unknown-linux-gnu; preset: all-features; module: simd
 // Library features: alt, avx512, default, iec, precise-portable, std, transfer, unsafe_simd
 // Providers: archmage 0.9.33, archmage-macros 0.9.33, magetypes 0.9.33, magemath 0.1.1
-// Resolution lock SHA-256: fd1a88523adae42c02ee705728a908311177e2240f10aec64ce06910df334af7
+// Resolution lock SHA-256: 9fd24ffcafa50ace5f8e8a19369d66b503c79b94e7a6d80b1e0c0798bac12762
 // Baseline target features; RUSTFLAGS overrides cleared.
 
 #[allow(deprecated)]
