@@ -71,20 +71,6 @@ pub fn stub_unpremultiply_linear_to_srgb_rgba_slice(buf: &mut [f32]) {
     linear_srgb::default::unpremultiply_linear_to_srgb_rgba_slice(buf);
 }
 
-#[inline(never)]
-#[unsafe(no_mangle)]
-#[allow(deprecated)]
-pub fn stub_gamma_to_linear_premultiply_rgba_slice(buf: &mut [f32], gamma: f32) {
-    linear_srgb::default::gamma_to_linear_premultiply_rgba_slice(buf, gamma);
-}
-
-#[inline(never)]
-#[unsafe(no_mangle)]
-#[allow(deprecated)]
-pub fn stub_unpremultiply_linear_to_gamma_rgba_slice(buf: &mut [f32], gamma: f32) {
-    linear_srgb::default::unpremultiply_linear_to_gamma_rgba_slice(buf, gamma);
-}
-
 // ---------- Custom gamma (already magetypes-unified — stable reference) ----------
 
 #[inline(never)]
@@ -111,8 +97,6 @@ fn main() {
     stub_linear_to_srgb_extended_slice(black_box(&mut buf));
     stub_srgb_to_linear_premultiply_rgba_slice(black_box(&mut buf));
     stub_unpremultiply_linear_to_srgb_rgba_slice(black_box(&mut buf));
-    stub_gamma_to_linear_premultiply_rgba_slice(black_box(&mut buf), black_box(2.2));
-    stub_unpremultiply_linear_to_gamma_rgba_slice(black_box(&mut buf), black_box(2.2));
     stub_gamma_to_linear_slice(black_box(&mut buf), black_box(2.2));
     stub_linear_to_gamma_slice(black_box(&mut buf), black_box(2.2));
     let _ = black_box(buf);

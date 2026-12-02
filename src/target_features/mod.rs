@@ -89,7 +89,7 @@ macro_rules! entry {
         entry!(@body $width, $token; #[archmage::attune($tier)] $($item)*);
     };
     (@body $width:ident, $token:path; $(#[$meta:meta])* fn $name:ident($($arg:ident: $ty:ty),*) $(-> $out:ty)?) => {
-        #[doc = concat!("CPU-feature entry point corresponding to [`crate::tokens::", stringify!($width), "::", stringify!($name), "`] without its token argument. See [calling context](crate::target_features#calling-context) for required CPU features.")]
+        #[doc = concat!("CPU-feature entry point for `", stringify!($width), "::", stringify!($name), "`. See [calling context](crate::target_features#calling-context) for required CPU features.")]
         ///
         /// # Safety
         ///
@@ -134,8 +134,6 @@ pub(crate) mod x8;
 /// Internal wide dispatch and compatibility entry points.
 pub(crate) mod x16;
 
-#[cfg(test)]
-mod compatibility_tests;
 #[cfg(test)]
 mod dispatch_tests;
 #[cfg(test)]

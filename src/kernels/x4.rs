@@ -312,8 +312,6 @@ macro_rules! x86_tf_rite {
     };
 }
 
-x86_tf_rite!(tf_srgb_to_linear_v3, crate::tf::srgb::srgb_to_linear_x4);
-x86_tf_rite!(tf_linear_to_srgb_v3, crate::tf::srgb::linear_to_srgb_x4);
 x86_tf_rite!(bt709_to_linear_v3, crate::tf::bt709::bt709_to_linear_x4);
 x86_tf_rite!(linear_to_bt709_v3, crate::tf::bt709::linear_to_bt709_x4);
 x86_tf_rite!(pq_to_linear_v3, crate::tf::pq::pq_to_linear_x4);
@@ -354,8 +352,6 @@ macro_rules! x86_tf_slice_rite {
     };
 }
 
-x86_tf_slice_rite!(tf_srgb_to_linear_slice_v3 => super::float::x4::srgb_to_linear_slice);
-x86_tf_slice_rite!(tf_linear_to_srgb_slice_v3 => super::float::x4::linear_to_srgb_slice);
 x86_tf_slice_rite!(bt709_to_linear_slice_v3 => crate::tf::bt709::bt709_to_linear_slice_x4);
 x86_tf_slice_rite!(linear_to_bt709_slice_v3 => crate::tf::bt709::linear_to_bt709_slice_x4);
 x86_tf_slice_rite!(pq_to_linear_slice_v3 => crate::tf::pq::pq_to_linear_slice_x4);
@@ -378,8 +374,6 @@ macro_rules! neon_tf_rite {
     };
 }
 
-neon_tf_rite!(tf_srgb_to_linear_neon, crate::tf::srgb::srgb_to_linear_x4);
-neon_tf_rite!(tf_linear_to_srgb_neon, crate::tf::srgb::linear_to_srgb_x4);
 neon_tf_rite!(bt709_to_linear_neon, crate::tf::bt709::bt709_to_linear_x4);
 neon_tf_rite!(linear_to_bt709_neon, crate::tf::bt709::linear_to_bt709_x4);
 neon_tf_rite!(pq_to_linear_neon, crate::tf::pq::pq_to_linear_x4);
@@ -406,8 +400,6 @@ macro_rules! neon_tf_slice_rite {
     };
 }
 
-neon_tf_slice_rite!(tf_srgb_to_linear_slice_neon => super::float::x4::srgb_to_linear_slice);
-neon_tf_slice_rite!(tf_linear_to_srgb_slice_neon => super::float::x4::linear_to_srgb_slice);
 neon_tf_slice_rite!(bt709_to_linear_slice_neon => crate::tf::bt709::bt709_to_linear_slice_x4);
 neon_tf_slice_rite!(linear_to_bt709_slice_neon => crate::tf::bt709::linear_to_bt709_slice_x4);
 neon_tf_slice_rite!(pq_to_linear_slice_neon => crate::tf::pq::pq_to_linear_slice_x4);
@@ -430,14 +422,6 @@ macro_rules! wasm_tf_rite {
     };
 }
 
-wasm_tf_rite!(
-    tf_srgb_to_linear_wasm128,
-    crate::tf::srgb::srgb_to_linear_x4
-);
-wasm_tf_rite!(
-    tf_linear_to_srgb_wasm128,
-    crate::tf::srgb::linear_to_srgb_x4
-);
 wasm_tf_rite!(
     bt709_to_linear_wasm128,
     crate::tf::bt709::bt709_to_linear_x4
@@ -470,8 +454,6 @@ macro_rules! wasm_tf_slice_rite {
     };
 }
 
-wasm_tf_slice_rite!(tf_srgb_to_linear_slice_wasm128 => super::float::x4::srgb_to_linear_slice);
-wasm_tf_slice_rite!(tf_linear_to_srgb_slice_wasm128 => super::float::x4::linear_to_srgb_slice);
 wasm_tf_slice_rite!(bt709_to_linear_slice_wasm128 => crate::tf::bt709::bt709_to_linear_slice_x4);
 wasm_tf_slice_rite!(linear_to_bt709_slice_wasm128 => crate::tf::bt709::linear_to_bt709_slice_x4);
 wasm_tf_slice_rite!(pq_to_linear_slice_wasm128 => crate::tf::pq::pq_to_linear_slice_x4);

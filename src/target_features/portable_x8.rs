@@ -110,42 +110,6 @@ pub(crate) fn linear_to_gamma_scalar(values: [f32; 8], gamma: f32) -> [f32; 8] {
 
 /// Convert 8 values; see the module calling-context requirements.
 #[cfg(feature = "transfer")]
-#[cfg(test)]
-#[inline]
-pub(crate) fn tf_srgb_to_linear_scalar(values: [f32; 8]) -> [f32; 8] {
-    let mut output = [0.0; 8];
-    for (src, dst) in values
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(output.as_chunks_mut::<4>().0)
-    {
-        let converted = super::x4::tf_srgb_to_linear_scalar(*src);
-        dst.copy_from_slice(&converted);
-    }
-    output
-}
-
-/// Convert 8 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[cfg(test)]
-#[inline]
-pub(crate) fn tf_linear_to_srgb_scalar(values: [f32; 8]) -> [f32; 8] {
-    let mut output = [0.0; 8];
-    for (src, dst) in values
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(output.as_chunks_mut::<4>().0)
-    {
-        let converted = super::x4::tf_linear_to_srgb_scalar(*src);
-        dst.copy_from_slice(&converted);
-    }
-    output
-}
-
-/// Convert 8 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
 #[inline]
 pub(crate) fn bt709_to_linear_scalar(values: [f32; 8]) -> [f32; 8] {
     let mut output = [0.0; 8];
@@ -342,48 +306,6 @@ pub(crate) fn linear_to_gamma_slice_v4(values: &mut [f32], gamma: f32) {
         values,
         gamma,
     );
-}
-
-/// Convert 8 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[cfg(feature = "avx512")]
-#[archmage::attune(v4, inline(hint))]
-pub(crate) fn tf_srgb_to_linear_v4(values: [f32; 8]) -> [f32; 8] {
-    let token = archmage::X64V4Token::from_context();
-    crate::tf::srgb::srgb_to_linear_x8(
-        token,
-        magetypes::simd::generic::f32x8::from_array_t(token, values),
-    )
-    .to_array()
-}
-
-/// Convert all values, including a final partial array.
-#[cfg(feature = "transfer")]
-#[cfg(feature = "avx512")]
-#[archmage::attune(v4, inline(hint))]
-pub(crate) fn tf_srgb_to_linear_slice_v4(values: &mut [f32]) {
-    crate::kernels::float::x8::srgb_to_linear_slice(archmage::X64V4Token::from_context(), values);
-}
-
-/// Convert 8 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[cfg(feature = "avx512")]
-#[archmage::attune(v4, inline(hint))]
-pub(crate) fn tf_linear_to_srgb_v4(values: [f32; 8]) -> [f32; 8] {
-    let token = archmage::X64V4Token::from_context();
-    crate::tf::srgb::linear_to_srgb_x8(
-        token,
-        magetypes::simd::generic::f32x8::from_array_t(token, values),
-    )
-    .to_array()
-}
-
-/// Convert all values, including a final partial array.
-#[cfg(feature = "transfer")]
-#[cfg(feature = "avx512")]
-#[archmage::attune(v4, inline(hint))]
-pub(crate) fn tf_linear_to_srgb_slice_v4(values: &mut [f32]) {
-    crate::kernels::float::x8::linear_to_srgb_slice(archmage::X64V4Token::from_context(), values);
 }
 
 /// Convert 8 values; see the module calling-context requirements.
@@ -587,44 +509,6 @@ pub(crate) fn linear_to_gamma_slice_neon(values: &mut [f32], gamma: f32) {
 /// Convert 8 values; see the module calling-context requirements.
 #[cfg(feature = "transfer")]
 #[archmage::attune(neon, inline(hint))]
-pub(crate) fn tf_srgb_to_linear_neon(values: [f32; 8]) -> [f32; 8] {
-    let token = archmage::NeonToken::from_context();
-    crate::tf::srgb::srgb_to_linear_x8(
-        token,
-        magetypes::simd::generic::f32x8::from_array_t(token, values),
-    )
-    .to_array()
-}
-
-/// Convert all values, including a final partial array.
-#[cfg(feature = "transfer")]
-#[archmage::attune(neon, inline(hint))]
-pub(crate) fn tf_srgb_to_linear_slice_neon(values: &mut [f32]) {
-    super::x4::tf_srgb_to_linear_slice_neon(values);
-}
-
-/// Convert 8 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[archmage::attune(neon, inline(hint))]
-pub(crate) fn tf_linear_to_srgb_neon(values: [f32; 8]) -> [f32; 8] {
-    let token = archmage::NeonToken::from_context();
-    crate::tf::srgb::linear_to_srgb_x8(
-        token,
-        magetypes::simd::generic::f32x8::from_array_t(token, values),
-    )
-    .to_array()
-}
-
-/// Convert all values, including a final partial array.
-#[cfg(feature = "transfer")]
-#[archmage::attune(neon, inline(hint))]
-pub(crate) fn tf_linear_to_srgb_slice_neon(values: &mut [f32]) {
-    super::x4::tf_linear_to_srgb_slice_neon(values);
-}
-
-/// Convert 8 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[archmage::attune(neon, inline(hint))]
 pub(crate) fn bt709_to_linear_neon(values: [f32; 8]) -> [f32; 8] {
     let token = archmage::NeonToken::from_context();
     crate::tf::bt709::bt709_to_linear_x8(
@@ -820,44 +704,6 @@ pub(crate) fn linear_to_gamma_wasm128(values: [f32; 8], gamma: f32) -> [f32; 8] 
 #[archmage::attune(wasm128, inline(hint))]
 pub(crate) fn linear_to_gamma_slice_wasm128(values: &mut [f32], gamma: f32) {
     super::x4::linear_to_gamma_slice_wasm128(values, gamma);
-}
-
-/// Convert 8 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[archmage::attune(wasm128, inline(hint))]
-pub(crate) fn tf_srgb_to_linear_wasm128(values: [f32; 8]) -> [f32; 8] {
-    let token = archmage::Wasm128Token::from_context();
-    crate::tf::srgb::srgb_to_linear_x8(
-        token,
-        magetypes::simd::generic::f32x8::from_array_t(token, values),
-    )
-    .to_array()
-}
-
-/// Convert all values, including a final partial array.
-#[cfg(feature = "transfer")]
-#[archmage::attune(wasm128, inline(hint))]
-pub(crate) fn tf_srgb_to_linear_slice_wasm128(values: &mut [f32]) {
-    super::x4::tf_srgb_to_linear_slice_wasm128(values);
-}
-
-/// Convert 8 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[archmage::attune(wasm128, inline(hint))]
-pub(crate) fn tf_linear_to_srgb_wasm128(values: [f32; 8]) -> [f32; 8] {
-    let token = archmage::Wasm128Token::from_context();
-    crate::tf::srgb::linear_to_srgb_x8(
-        token,
-        magetypes::simd::generic::f32x8::from_array_t(token, values),
-    )
-    .to_array()
-}
-
-/// Convert all values, including a final partial array.
-#[cfg(feature = "transfer")]
-#[archmage::attune(wasm128, inline(hint))]
-pub(crate) fn tf_linear_to_srgb_slice_wasm128(values: &mut [f32]) {
-    super::x4::tf_linear_to_srgb_slice_wasm128(values);
 }
 
 /// Convert 8 values; see the module calling-context requirements.

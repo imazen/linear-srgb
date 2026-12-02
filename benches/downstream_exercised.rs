@@ -14,55 +14,55 @@ use zenbench::prelude::*;
 
 #[cfg(target_arch = "x86_64")]
 #[archmage::arcane]
-fn chain_srgb_rt_v3(t: archmage::X64V3Token, seed: [f32; 8], reps: usize) -> [f32; 8] {
-    use linear_srgb::tokens::x8;
+fn chain_srgb_rt_v3(_t: archmage::X64V3Token, seed: [f32; 8], reps: usize) -> [f32; 8] {
+    use linear_srgb::target_features::x8;
     let mut v = seed;
     for _ in 0..reps {
-        v = x8::linear_to_srgb_v3(t, x8::srgb_to_linear_v3(t, v));
+        v = x8::linear_to_srgb_v3(x8::srgb_to_linear_v3(v));
     }
     v
 }
 
 #[cfg(target_arch = "x86_64")]
 #[archmage::arcane]
-fn chain_pq_rt_v3(t: archmage::X64V3Token, seed: [f32; 8], reps: usize) -> [f32; 8] {
-    use linear_srgb::tokens::x8;
+fn chain_pq_rt_v3(_t: archmage::X64V3Token, seed: [f32; 8], reps: usize) -> [f32; 8] {
+    use linear_srgb::target_features::x8;
     let mut v = seed;
     for _ in 0..reps {
-        v = x8::linear_to_pq_v3(t, x8::pq_to_linear_v3(t, v));
+        v = x8::linear_to_pq_v3(x8::pq_to_linear_v3(v));
     }
     v
 }
 
 #[cfg(target_arch = "x86_64")]
 #[archmage::arcane]
-fn chain_bt709_rt_v3(t: archmage::X64V3Token, seed: [f32; 8], reps: usize) -> [f32; 8] {
-    use linear_srgb::tokens::x8;
+fn chain_bt709_rt_v3(_t: archmage::X64V3Token, seed: [f32; 8], reps: usize) -> [f32; 8] {
+    use linear_srgb::target_features::x8;
     let mut v = seed;
     for _ in 0..reps {
-        v = x8::linear_to_bt709_v3(t, x8::bt709_to_linear_v3(t, v));
+        v = x8::linear_to_bt709_v3(x8::bt709_to_linear_v3(v));
     }
     v
 }
 
 #[cfg(target_arch = "x86_64")]
 #[archmage::arcane]
-fn chain_hlg_rt_v3(t: archmage::X64V3Token, seed: [f32; 8], reps: usize) -> [f32; 8] {
-    use linear_srgb::tokens::x8;
+fn chain_hlg_rt_v3(_t: archmage::X64V3Token, seed: [f32; 8], reps: usize) -> [f32; 8] {
+    use linear_srgb::target_features::x8;
     let mut v = seed;
     for _ in 0..reps {
-        v = x8::linear_to_hlg_v3(t, x8::hlg_to_linear_v3(t, v));
+        v = x8::linear_to_hlg_v3(x8::hlg_to_linear_v3(v));
     }
     v
 }
 
 #[cfg(target_arch = "x86_64")]
 #[archmage::arcane]
-fn chain_gamma_rt_v3(t: archmage::X64V3Token, seed: [f32; 8], g: f32, reps: usize) -> [f32; 8] {
-    use linear_srgb::tokens::x8;
+fn chain_gamma_rt_v3(_t: archmage::X64V3Token, seed: [f32; 8], g: f32, reps: usize) -> [f32; 8] {
+    use linear_srgb::target_features::x8;
     let mut v = seed;
     for _ in 0..reps {
-        v = x8::linear_to_gamma_v3(t, x8::gamma_to_linear_v3(t, v, g), g);
+        v = x8::linear_to_gamma_v3(x8::gamma_to_linear_v3(v, g), g);
     }
     v
 }
@@ -192,16 +192,6 @@ fn bench_downstream(suite: &mut Suite) {
                 g.bench("linear_to_srgb_u16", move |b| {
                     b.iter(|| {
                         ls::linear_to_srgb_u16_slice(&s, &mut d);
-                        black_box(d[0])
-                    })
-                });
-            }
-            {
-                let s = src_f32.clone();
-                let mut d = vec![0u16; n];
-                g.bench("linear_to_srgb_u16_fast", move |b| {
-                    b.iter(|| {
-                        ls::linear_to_srgb_u16_slice_fast(&s, &mut d);
                         black_box(d[0])
                     })
                 });

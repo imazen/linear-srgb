@@ -10,9 +10,7 @@
 //!   results, SIMD batch conversion, and integer conversion.
 //! - [`precise`] — Formula-based sRGB with C0-continuous constants, f32/f64 and extended range.
 //! - [`target_features`] — Array/slice conversions inside matching CPU-feature functions.
-//! - [`tokens`] — Deprecated token-taking compatibility API (queued for removal in 0.7.0).
 //! - [`lut`] — Lookup tables for custom bit depths (10-bit, 12-bit, 16-bit).
-//! - **`tf`** — Deprecated transfer-function compatibility module (use [`default`] or [`precise`]; queued for removal in 0.7.0).
 //! - **`iec`** — IEC 61966-2-1 textbook constants (legacy interop). Requires `iec` feature.
 //!
 //! # Quick Start
@@ -173,12 +171,11 @@
 //!
 //! # Feature Flags
 //!
-//! - **`std`** (default) — Enable runtime SIMD dispatch. Required for slice functions.
-//! - **`avx512`** (default) — Enable AVX-512 code paths and `tokens::x16` module.
+//! - **`std`** (default) — Enable runtime SIMD dispatch and lazy u16 LUTs.
+//! - **`avx512`** (default) — Enable internal AVX-512 (16-lane) dispatch paths on x86-64.
 //! - **`transfer`** — BT.709, PQ, and HLG transfer functions in [`default`], [`precise`], and [`target_features`].
 //! - **`iec`** — IEC 61966-2-1 textbook sRGB functions for legacy interop.
-//! - **`alt`** — Deprecated benchmarking-only implementations (queued for removal in 0.7.0).
-//! - **`unsafe_simd`** — Deprecated no-op (kept for backward compatibility; queued for removal in 0.7.0).
+//! - **`precise-portable`** — Request single-rounding fused arithmetic on WASM.
 //!
 //! # `no_std` Support
 //!
@@ -187,34 +184,12 @@
 //! Disable the `std` feature:
 //!
 //! ```toml
-//! linear-srgb = { version = "0.6", default-features = false }
+//! linear-srgb = { version = "0.7", default-features = false }
 //! ```
 
 #![cfg_attr(not(feature = "std"), no_std)]
 #![forbid(unsafe_code)]
-// Rust's unit-test harness refers to constants inside the deprecated module.
-#![cfg_attr(test, allow(deprecated))]
 #![warn(missing_docs)]
-
-#[cfg(all(feature = "unsafe_simd", not(test)))]
-mod _deprecated_feature_unsafe_simd {
-    #[deprecated(
-        since = "0.6.13",
-        note = "linear-srgb Cargo feature `unsafe_simd` is a no-op since 0.6.2 and will be removed in 0.7.0; remove `unsafe_simd` from Cargo features"
-    )]
-    const UNSAFE_SIMD_FEATURE_ENABLED: () = ();
-    const _: () = UNSAFE_SIMD_FEATURE_ENABLED;
-}
-
-#[cfg(all(feature = "alt", not(test)))]
-mod _deprecated_feature_alt {
-    #[deprecated(
-        since = "0.6.13",
-        note = "linear-srgb Cargo feature `alt` is deprecated and will be removed in 0.7.0; remove `alt` from Cargo features"
-    )]
-    const ALT_FEATURE_ENABLED: () = ();
-    const _: () = ALT_FEATURE_ENABLED;
-}
 
 #[cfg(not(feature = "std"))]
 extern crate alloc;
@@ -246,32 +221,9 @@ pub mod precise;
 ///
 /// Generate tables for a chosen resolution. For standard integer conversion,
 /// use the scalar and slice functions in [`default`].
-#[allow(deprecated)]
 pub mod lut;
 
-#[allow(deprecated)]
 pub mod target_features;
-
-/// Deprecated token-taking compatibility API. Use [`crate::target_features`]
-/// for x4/x8 inside a matching CPU-feature function and omit the token argument.
-/// The x16 compatibility API is deprecated without a direct replacement.
-#[deprecated(
-    since = "0.6.13",
-    note = "use target_features::{x4, x8} inside a matching CPU-feature function; x16 is deprecated without a direct replacement (tokens will be removed in 0.7.0)"
-)]
-#[allow(deprecated)] // Compatibility kernels and their tests call each other.
-pub mod tokens;
-
-/// Deprecated transfer-function compatibility module: sRGB, BT.709, PQ (ST 2084), HLG (ARIB STD-B67).
-///
-/// **Use [`default`] or [`precise`] instead** — every scalar and slice helper in
-/// this module is re-exported under [`default`] (and the f64-intermediate PQ
-/// reference slices are also re-exported under [`precise`]). Every function in
-/// `linear_srgb::tf` is deprecated in 0.6.13 and the module will be removed in 0.7.0.
-///
-/// BT.709 / PQ / HLG functions require the `transfer` feature.
-#[allow(deprecated)]
-pub mod tf;
 
 /// IEC 61966-2-1:1999 textbook sRGB transfer functions.
 ///
@@ -305,14 +257,11 @@ pub const UNPREMUL_ALPHA_THRESHOLD: f32 = 1.0 / 1024.0;
 // Internal modules
 // ============================================================================
 
-#[allow(deprecated)]
 mod kernels;
-#[allow(deprecated)]
 mod lanes;
-#[allow(deprecated)]
 pub(crate) mod scalar;
-#[allow(deprecated)]
 pub(crate) mod simd;
+pub(crate) mod tf;
 
 mod mlaf;
 
@@ -324,23 +273,7 @@ mod const_luts;
 
 // Lazily-initialized u16 sRGB LUTs (OnceLock, allocated on first use)
 #[cfg(feature = "std")]
-#[doc(hidden)]
-#[deprecated(
-    since = "0.6.13",
-    note = "internal module; use linear_srgb::default u16 functions instead (u16_lut will become private in 0.7.0)"
-)]
-#[allow(deprecated)]
-pub mod u16_lut;
-
-// Alternative/experimental implementations (for benchmarking, not stable API)
-#[cfg(feature = "alt")]
-#[doc(hidden)]
-#[deprecated(
-    since = "0.6.13",
-    note = "benchmarking-only module; Cargo feature `alt` and linear_srgb::alt will be removed in 0.7.0"
-)]
-#[allow(deprecated)]
-pub mod alt;
+mod u16_lut;
 
 #[cfg(linear_srgb_bench_internal)]
 #[doc(hidden)]
@@ -354,6 +287,7 @@ pub mod __bench_rails;
 #[cfg(test)]
 mod tests {
     use crate::default::*;
+    use crate::lut::LinearizationTable;
 
     #[cfg(not(feature = "std"))]
     use alloc::vec::Vec;
@@ -361,11 +295,11 @@ mod tests {
     #[test]
     fn test_api_consistency() {
         // Ensure direct and LUT-based conversions are consistent
-        let conv = SrgbConverter::new();
+        let table = LinearizationTable::<256>::new();
 
         for i in 0..=255u8 {
             let direct = srgb_u8_to_linear(i);
-            let lut = conv.srgb_u8_to_linear(i);
+            let lut = table.lookup(i as usize);
             assert!(
                 (direct - lut).abs() < 1e-5,
                 "Mismatch at {}: direct={}, lut={}",

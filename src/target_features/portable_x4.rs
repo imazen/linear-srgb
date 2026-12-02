@@ -84,52 +84,6 @@ pub(crate) fn linear_to_gamma_scalar(values: [f32; 4], gamma: f32) -> [f32; 4] {
 
 /// Convert 4 values; see the module calling-context requirements.
 #[cfg(feature = "transfer")]
-#[cfg(test)]
-#[inline]
-pub(crate) fn tf_srgb_to_linear_scalar(values: [f32; 4]) -> [f32; 4] {
-    #[cfg(all(
-        target_arch = "wasm32",
-        target_feature = "relaxed-simd",
-        not(feature = "precise-portable")
-    ))]
-    return tf_srgb_to_linear_wasm128(values);
-    #[cfg(not(all(
-        target_arch = "wasm32",
-        target_feature = "relaxed-simd",
-        not(feature = "precise-portable")
-    )))]
-    crate::tf::srgb::srgb_to_linear_x4(
-        archmage::ScalarToken,
-        magetypes::simd::generic::f32x4::from_array_t(archmage::ScalarToken, values),
-    )
-    .to_array()
-}
-
-/// Convert 4 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[cfg(test)]
-#[inline]
-pub(crate) fn tf_linear_to_srgb_scalar(values: [f32; 4]) -> [f32; 4] {
-    #[cfg(all(
-        target_arch = "wasm32",
-        target_feature = "relaxed-simd",
-        not(feature = "precise-portable")
-    ))]
-    return tf_linear_to_srgb_wasm128(values);
-    #[cfg(not(all(
-        target_arch = "wasm32",
-        target_feature = "relaxed-simd",
-        not(feature = "precise-portable")
-    )))]
-    crate::tf::srgb::linear_to_srgb_x4(
-        archmage::ScalarToken,
-        magetypes::simd::generic::f32x4::from_array_t(archmage::ScalarToken, values),
-    )
-    .to_array()
-}
-
-/// Convert 4 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
 #[inline]
 pub(crate) fn bt709_to_linear_scalar(values: [f32; 4]) -> [f32; 4] {
     #[cfg(all(
@@ -416,48 +370,6 @@ pub(crate) fn linear_to_gamma_slice_v4(values: &mut [f32], gamma: f32) {
         values,
         gamma,
     );
-}
-
-/// Convert 4 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[cfg(feature = "avx512")]
-#[archmage::attune(v4, inline(hint))]
-pub(crate) fn tf_srgb_to_linear_v4(values: [f32; 4]) -> [f32; 4] {
-    let token = archmage::X64V4Token::from_context();
-    crate::tf::srgb::srgb_to_linear_x4(
-        token,
-        magetypes::simd::generic::f32x4::from_array_t(token, values),
-    )
-    .to_array()
-}
-
-/// Convert all values, including a final partial array.
-#[cfg(feature = "transfer")]
-#[cfg(feature = "avx512")]
-#[archmage::attune(v4, inline(hint))]
-pub(crate) fn tf_srgb_to_linear_slice_v4(values: &mut [f32]) {
-    crate::kernels::float::x4::srgb_to_linear_slice(archmage::X64V4Token::from_context(), values);
-}
-
-/// Convert 4 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[cfg(feature = "avx512")]
-#[archmage::attune(v4, inline(hint))]
-pub(crate) fn tf_linear_to_srgb_v4(values: [f32; 4]) -> [f32; 4] {
-    let token = archmage::X64V4Token::from_context();
-    crate::tf::srgb::linear_to_srgb_x4(
-        token,
-        magetypes::simd::generic::f32x4::from_array_t(token, values),
-    )
-    .to_array()
-}
-
-/// Convert all values, including a final partial array.
-#[cfg(feature = "transfer")]
-#[cfg(feature = "avx512")]
-#[archmage::attune(v4, inline(hint))]
-pub(crate) fn tf_linear_to_srgb_slice_v4(values: &mut [f32]) {
-    crate::kernels::float::x4::linear_to_srgb_slice(archmage::X64V4Token::from_context(), values);
 }
 
 /// Convert 4 values; see the module calling-context requirements.

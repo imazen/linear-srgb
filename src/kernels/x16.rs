@@ -201,20 +201,6 @@ pub(crate) fn linear_to_srgb_u8_slice_v4(token: X64V4Token, input: &[f32], outpu
 // Transfer function rites (behind `transfer` feature)
 // ============================================================================
 
-/// Convert 16 sRGB values to linear (rational polynomial, no powf).
-#[cfg(feature = "transfer")]
-#[attune(inline(hint))]
-pub(crate) fn tf_srgb_to_linear_v4(token: X64V4Token, v: [f32; 16]) -> [f32; 16] {
-    super::float::x16::srgb_to_linear(token, v)
-}
-
-/// Convert 16 linear values to sRGB (rational polynomial, no powf).
-#[cfg(feature = "transfer")]
-#[attune(inline(hint))]
-pub(crate) fn tf_linear_to_srgb_v4(token: X64V4Token, v: [f32; 16]) -> [f32; 16] {
-    super::float::x16::linear_to_srgb(token, v)
-}
-
 /// Convert 16 PQ signal values to linear.
 #[cfg(feature = "transfer")]
 #[attune(inline(hint))]
@@ -283,10 +269,6 @@ macro_rules! tf_slice_v4 {
     };
 }
 
-#[cfg(feature = "transfer")]
-tf_slice_v4!(tf_srgb_to_linear_slice_v4 => super::float::x16::srgb_to_linear_slice);
-#[cfg(feature = "transfer")]
-tf_slice_v4!(tf_linear_to_srgb_slice_v4 => super::float::x16::linear_to_srgb_slice);
 #[cfg(feature = "transfer")]
 tf_slice_v4!(bt709_to_linear_slice_v4 => crate::tf::bt709::bt709_to_linear_slice_x16);
 #[cfg(feature = "transfer")]

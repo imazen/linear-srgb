@@ -1,9 +1,7 @@
-//! Basic conversions and the legacy table wrapper.
-
-#![allow(deprecated)] // Exercise the compatibility wrapper.
+//! Basic sRGB conversions using the default API.
 
 use linear_srgb::default::{
-    SrgbConverter, linear_to_srgb, linear_to_srgb_u8, srgb_to_linear, srgb_u8_to_linear,
+    linear_to_srgb, linear_to_srgb_u8, srgb_to_linear, srgb_u8_to_linear, srgb_u8_to_linear_slice,
 };
 
 fn main() {
@@ -28,14 +26,12 @@ fn main() {
         );
     }
 
-    // Legacy LUT wrapper
-    println!("\n=== LUT-based Conversion ===");
-    let conv = SrgbConverter::new();
-
+    // Batch u8 conversion
+    println!("\n=== Batch u8 Conversion ===");
     let srgb_input: Vec<u8> = (0..=255).collect();
     let mut linear_output = vec![0.0f32; 256];
 
-    conv.batch_srgb_to_linear(&srgb_input, &mut linear_output);
+    srgb_u8_to_linear_slice(&srgb_input, &mut linear_output);
 
     println!("Converted 256 values using LUT:");
     for (i, &lin) in [0, 64, 128, 192, 255].iter().zip(
@@ -55,8 +51,8 @@ fn main() {
     println!("\n=== Roundtrip Accuracy ===");
     let mut max_error = 0.0f32;
     for i in 0..=255u8 {
-        let linear = conv.srgb_u8_to_linear(i);
-        let back = conv.linear_to_srgb_u8(linear);
+        let linear = srgb_u8_to_linear(i);
+        let back = linear_to_srgb_u8(linear);
         let error = (i as i32 - back as i32).abs();
         if error as f32 > max_error {
             max_error = error as f32;

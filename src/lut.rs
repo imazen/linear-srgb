@@ -10,8 +10,6 @@
 use alloc::{boxed::Box, vec};
 
 use crate::scalar::{linear_to_srgb_f64, srgb_to_linear_f64};
-#[allow(unused_imports)]
-use num_traits::Float; // provides ceil/floor via libm in no_std
 
 /// Pre-computed linearization table for sRGB to linear conversion.
 pub struct LinearizationTable<const N: usize> {
@@ -99,193 +97,13 @@ impl<const N: usize> Default for EncodingTable<N> {
     }
 }
 
-/// Linear interpolation in a float LUT.
-///
-/// `x` should be in [0, 1]. Values outside are clamped.
-/// Uses FMA for the interpolation calculation.
-#[inline]
-#[deprecated(
-    since = "0.6.14",
-    note = "use the transfer functions in default for sRGB, or interpolate your caller-owned table to preserve its values"
-)]
-pub fn lut_interp_linear_float(x: f32, table: &[f32]) -> f32 {
-    let x = x.clamp(0.0, 1.0);
-    let value = x * (table.len() - 1) as f32;
-
-    let upper = value.ceil() as usize;
-    let lower = value.floor() as usize;
-
-    // Safety: upper and lower are bounded by table.len() - 1 due to clamping
-    let tu = table[upper.min(table.len() - 1)];
-    let tl = table[lower];
-
-    // Interpolate from the lower endpoint: the old weighted-sum form
-    // subtracted nearly equal values when the lower endpoint was zero.
-    // Always fuse, including on targets without compile-time hardware FMA.
-    crate::mlaf::fmla_f32(tu - tl, value - lower as f32, tl)
-}
-
-/// Linear interpolation in a u16 LUT using fixed-point arithmetic.
-///
-/// Avoids floating-point entirely for integer-only pipelines.
-#[inline]
-#[deprecated(
-    since = "0.6.14",
-    note = "interpolate your caller-owned table directly to retain its fixed-point rounding"
-)]
-pub fn lut_interp_linear_u16(input_value: u16, table: &[u16]) -> u16 {
-    let table_len = table.len() as u32;
-    let mut value: u32 = input_value as u32 * (table_len - 1);
-
-    let upper = value.div_ceil(65535) as usize;
-    let lower = (value / 65535) as usize;
-    let interp: u32 = value % 65535;
-
-    // Safety: upper and lower are bounded
-    let upper = upper.min(table.len() - 1);
-    let lower = lower.min(table.len() - 1);
-
-    value = (table[upper] as u32 * interp + table[lower] as u32 * (65535 - interp)) / 65535;
-    value as u16
-}
-
-/// Pre-computed 8-bit linearization table (256 entries).
-#[deprecated(since = "0.6.14", note = "use LinearizationTable<256>")]
-pub type LinearTable8 = LinearizationTable<256>;
-
-/// Pre-computed 10-bit linearization table (1024 entries).
-#[deprecated(since = "0.6.14", note = "use LinearizationTable<1024>")]
-pub type LinearTable10 = LinearizationTable<1024>;
-
-/// Pre-computed 12-bit linearization table (4096 entries).
-#[deprecated(since = "0.6.14", note = "use LinearizationTable<4096>")]
-pub type LinearTable12 = LinearizationTable<4096>;
-
-/// Pre-computed 16-bit linearization table (65536 entries).
-#[deprecated(
-    since = "0.7.0",
-    note = "use LinearizationTable<65536> for the same table"
-)]
-pub type LinearTable16 = LinearizationTable<65536>;
-
-/// Pre-computed 8-bit encoding table (256 entries).
-#[deprecated(since = "0.6.14", note = "use EncodingTable<256>")]
-pub type EncodeTable8 = EncodingTable<256>;
-
-/// Pre-computed 12-bit encoding table (4096 entries).
-#[deprecated(since = "0.6.14", note = "use EncodingTable<4096>")]
-pub type EncodeTable12 = EncodingTable<4096>;
-
-/// Pre-computed 16-bit encoding table (65536 entries).
-#[deprecated(since = "0.7.0", note = "use EncodingTable<65536> for the same table")]
-pub type EncodeTable16 = EncodingTable<65536>;
-
-/// Converter using pre-computed const LUTs for fast batch conversion.
-///
-/// This is a **zero-sized type** - the tables are embedded in the binary at
-/// compile time with no runtime initialization cost.
-///
-/// # Migration
-///
-/// | Method | Replacement |
-/// |---|---|
-/// | `srgb_u8_to_linear` | [`default::srgb_u8_to_linear`](crate::default::srgb_u8_to_linear) |
-/// | `linear_to_srgb_u8` | [`default::linear_to_srgb_u8`](crate::default::linear_to_srgb_u8) |
-/// | `batch_srgb_to_linear` | [`default::srgb_u8_to_linear_slice`](crate::default::srgb_u8_to_linear_slice) |
-/// | `batch_linear_to_srgb` | [`default::linear_to_srgb_u8_slice`](crate::default::linear_to_srgb_u8_slice) |
-///
-/// For F32 output, [`default::linear_to_srgb`](crate::default::linear_to_srgb)
-/// evaluates the curve directly and can round differently from this table.
-///
-/// # Examples
-///
-/// ```rust
-/// #![allow(deprecated)]
-/// use linear_srgb::lut::SrgbConverter;
-///
-/// let conv = SrgbConverter::new();  // No allocation, just a marker type
-///
-/// // Fast 8-bit lookups
-/// let linear = conv.srgb_u8_to_linear(128);
-/// let srgb = conv.linear_to_srgb_u8(linear);
-/// ```
-///
-/// # Implementation Details
-///
-/// - Uses a 256-entry const table for sRGB u8 → linear f32 (direct lookup)
-/// - Uses a 4096-entry const table for linear f32 → sRGB f32 (linear interpolation)
-#[deprecated(
-    since = "0.6.14",
-    note = "use the scalar or slice functions in linear_srgb::default"
-)]
-pub struct SrgbConverter;
-
-#[allow(deprecated)]
-impl SrgbConverter {
-    /// Create a new converter.
-    ///
-    /// This is a no-op since tables are const and embedded in binary.
-    #[inline]
-    pub const fn new() -> Self {
-        Self
-    }
-
-    /// Convert 8-bit sRGB to linear using direct table lookup.
-    #[inline]
-    pub fn srgb_u8_to_linear(&self, value: u8) -> f32 {
-        crate::const_luts::linear_table_8()[value as usize]
-    }
-
-    /// Convert linear to sRGB using table interpolation.
-    #[inline]
-    pub fn linear_to_srgb(&self, linear: f32) -> f32 {
-        lut_interp_linear_float(linear, crate::const_luts::encode_table_12())
-    }
-
-    /// Convert linear to 8-bit sRGB using direct LUT lookup.
-    ///
-    /// Uses a 4096-entry const u8 table — no interpolation or transcendental math.
-    #[inline]
-    pub fn linear_to_srgb_u8(&self, linear: f32) -> u8 {
-        crate::scalar::linear_to_srgb_u8(linear)
-    }
-
-    /// Batch convert sRGB u8 values to linear f32.
-    #[inline]
-    pub fn batch_srgb_to_linear(&self, input: &[u8], output: &mut [f32]) {
-        assert_eq!(input.len(), output.len());
-        for (i, o) in input.iter().zip(output.iter_mut()) {
-            *o = self.srgb_u8_to_linear(*i);
-        }
-    }
-
-    /// Batch convert linear f32 values to sRGB u8.
-    ///
-    /// Uses [`crate::default::linear_to_srgb_u8_slice`] for SIMD-accelerated
-    /// index computation with LUT lookup.
-    #[inline]
-    pub fn batch_linear_to_srgb(&self, input: &[f32], output: &mut [u8]) {
-        crate::simd::linear_to_srgb_u8_slice(input, output);
-    }
-}
-
-#[allow(deprecated)]
-impl Default for SrgbConverter {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[cfg(not(feature = "std"))]
-    use alloc::{vec, vec::Vec};
-
     #[test]
     fn test_linearization_table_8bit() {
-        let table = LinearTable8::new();
+        let table = LinearizationTable::<256>::new();
 
         // Check boundaries
         assert_eq!(table.lookup(0), 0.0);
@@ -298,47 +116,17 @@ mod tests {
 
     #[test]
     fn test_encoding_table() {
-        let table = EncodeTable12::new();
+        let table = EncodingTable::<4096>::new();
 
         assert_eq!(table.lookup(0), 0.0);
         assert!((table.lookup(4095) - 1.0).abs() < 1e-5);
     }
 
     #[test]
-    fn test_lut_interpolation() {
-        let table = EncodeTable12::new();
-
-        // Test interpolation at exact points
-        let result = lut_interp_linear_float(0.0, table.as_slice());
-        assert!((result - 0.0).abs() < 1e-6);
-
-        let result = lut_interp_linear_float(1.0, table.as_slice());
-        assert!((result - 1.0).abs() < 1e-5);
-    }
-
-    #[test]
-    fn test_converter_roundtrip() {
-        let conv = SrgbConverter::new();
-
-        for i in 0..=255u8 {
-            let linear = conv.srgb_u8_to_linear(i);
-            let back = conv.linear_to_srgb_u8(linear);
-            assert!(
-                (i as i32 - back as i32).abs() <= 1,
-                "Roundtrip failed for {}: {} -> {} -> {}",
-                i,
-                i,
-                linear,
-                back
-            );
-        }
-    }
-
-    #[test]
     fn test_lut_vs_direct() {
         use crate::scalar::srgb_to_linear;
 
-        let table = LinearTable8::new();
+        let table = LinearizationTable::<256>::new();
 
         // Compare LUT to direct computation
         for i in 0..=255u8 {
@@ -350,38 +138,6 @@ mod tests {
                 i,
                 lut_result,
                 direct_result
-            );
-        }
-    }
-
-    #[test]
-    fn test_u16_interpolation() {
-        // Create a simple linear ramp table
-        let table: Vec<u16> = (0..=255).map(|i| (i * 257) as u16).collect();
-
-        // Input 0 should give 0
-        assert_eq!(lut_interp_linear_u16(0, &table), 0);
-
-        // Input max should give max
-        assert_eq!(lut_interp_linear_u16(65535, &table), 65535);
-    }
-
-    #[test]
-    fn test_batch_conversion() {
-        let conv = SrgbConverter::new();
-
-        let input: Vec<u8> = (0..=255).collect();
-        let mut linear = vec![0.0f32; 256];
-        let mut back = vec![0u8; 256];
-
-        conv.batch_srgb_to_linear(&input, &mut linear);
-        conv.batch_linear_to_srgb(&linear, &mut back);
-
-        for i in 0..256 {
-            assert!(
-                (input[i] as i32 - back[i] as i32).abs() <= 1,
-                "Batch roundtrip failed at {}",
-                i
             );
         }
     }

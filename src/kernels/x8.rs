@@ -302,20 +302,6 @@ pub(crate) fn linear_to_srgb_u8_slice_v3(token: X64V3Token, input: &[f32], outpu
 // Transfer function rites (behind `transfer` feature)
 // ============================================================================
 
-/// Convert 8 sRGB values to linear (rational polynomial, no powf).
-#[cfg(feature = "transfer")]
-#[attune(inline(hint))]
-pub(crate) fn tf_srgb_to_linear_v3(token: X64V3Token, v: [f32; 8]) -> [f32; 8] {
-    crate::tf::srgb::srgb_to_linear_x8(token, mt_f32x8::from_array_t(token, v)).to_array()
-}
-
-/// Convert 8 linear values to sRGB (rational polynomial, no powf).
-#[cfg(feature = "transfer")]
-#[attune(inline(hint))]
-pub(crate) fn tf_linear_to_srgb_v3(token: X64V3Token, v: [f32; 8]) -> [f32; 8] {
-    crate::tf::srgb::linear_to_srgb_x8(token, mt_f32x8::from_array_t(token, v)).to_array()
-}
-
 /// Convert 8 BT.709 encoded values to linear.
 #[cfg(feature = "transfer")]
 #[attune(inline(hint))]
@@ -356,20 +342,6 @@ pub(crate) fn hlg_to_linear_v3(token: X64V3Token, v: [f32; 8]) -> [f32; 8] {
 #[attune(inline(hint))]
 pub(crate) fn linear_to_hlg_v3(token: X64V3Token, v: [f32; 8]) -> [f32; 8] {
     crate::tf::hlg::linear_to_hlg_x8(token, mt_f32x8::from_array_t(token, v)).to_array()
-}
-
-/// Convert sRGB f32 values to linear in-place, 8-wide (TF module version).
-#[cfg(feature = "transfer")]
-#[attune(inline(hint))]
-pub(crate) fn tf_srgb_to_linear_slice_v3(token: X64V3Token, values: &mut [f32]) {
-    super::float::x8::srgb_to_linear_slice(token, values);
-}
-
-/// Convert linear f32 values to sRGB in-place, 8-wide (TF module version).
-#[cfg(feature = "transfer")]
-#[attune(inline(hint))]
-pub(crate) fn tf_linear_to_srgb_slice_v3(token: X64V3Token, values: &mut [f32]) {
-    super::float::x8::linear_to_srgb_slice(token, values);
 }
 
 /// Convert BT.709 f32 values to linear in-place, 8-wide.

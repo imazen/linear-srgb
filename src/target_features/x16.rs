@@ -24,18 +24,6 @@ entry!(x16, v4, archmage::X64V4Token; #[cfg(feature = "avx512")]
     fn linear_to_srgb_u8_slice_v4(input: &[f32], output: &mut [u8]));
 entry!(x16, v4, archmage::X64V4Token; #[cfg(feature = "avx512")]
 #[cfg(feature = "transfer")]
-    fn tf_srgb_to_linear_v4(values: [f32; 16]) -> [f32; 16]);
-entry!(x16, v4, archmage::X64V4Token; #[cfg(feature = "avx512")]
-#[cfg(feature = "transfer")]
-    fn tf_srgb_to_linear_slice_v4(values: &mut [f32]));
-entry!(x16, v4, archmage::X64V4Token; #[cfg(feature = "avx512")]
-#[cfg(feature = "transfer")]
-    fn tf_linear_to_srgb_v4(values: [f32; 16]) -> [f32; 16]);
-entry!(x16, v4, archmage::X64V4Token; #[cfg(feature = "avx512")]
-#[cfg(feature = "transfer")]
-    fn tf_linear_to_srgb_slice_v4(values: &mut [f32]));
-entry!(x16, v4, archmage::X64V4Token; #[cfg(feature = "avx512")]
-#[cfg(feature = "transfer")]
     fn bt709_to_linear_v4(values: [f32; 16]) -> [f32; 16]);
 entry!(x16, v4, archmage::X64V4Token; #[cfg(feature = "avx512")]
 #[cfg(feature = "transfer")]

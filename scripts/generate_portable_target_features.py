@@ -7,7 +7,7 @@ root = Path(__file__).resolve().parents[1]
 ops = [('srgb_to_linear', False), ('linear_to_srgb', False),
        ('srgb_to_linear_extended', False), ('linear_to_srgb_extended', False),
        ('gamma_to_linear', False), ('linear_to_gamma', False)]
-ops += [(name, True) for name in ['tf_srgb_to_linear', 'tf_linear_to_srgb',
+ops += [(name, True) for name in [
     'bt709_to_linear', 'linear_to_bt709', 'pq_to_linear', 'linear_to_pq',
     'hlg_to_linear', 'linear_to_hlg']]
 for width in [4, 8, 16]:

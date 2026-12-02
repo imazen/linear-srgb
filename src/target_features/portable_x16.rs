@@ -150,42 +150,6 @@ pub(crate) fn linear_to_gamma_slice_scalar(values: &mut [f32], gamma: f32) {
 
 /// Convert 16 values; see the module calling-context requirements.
 #[cfg(feature = "transfer")]
-#[cfg(test)]
-#[inline]
-pub(crate) fn tf_srgb_to_linear_scalar(values: [f32; 16]) -> [f32; 16] {
-    let mut output = [0.0; 16];
-    for (src, dst) in values
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(output.as_chunks_mut::<4>().0)
-    {
-        let converted = super::x4::tf_srgb_to_linear_scalar(*src);
-        dst.copy_from_slice(&converted);
-    }
-    output
-}
-
-/// Convert 16 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[cfg(test)]
-#[inline]
-pub(crate) fn tf_linear_to_srgb_scalar(values: [f32; 16]) -> [f32; 16] {
-    let mut output = [0.0; 16];
-    for (src, dst) in values
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(output.as_chunks_mut::<4>().0)
-    {
-        let converted = super::x4::tf_linear_to_srgb_scalar(*src);
-        dst.copy_from_slice(&converted);
-    }
-    output
-}
-
-/// Convert 16 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
 #[inline]
 pub(crate) fn bt709_to_linear_scalar(values: [f32; 16]) -> [f32; 16] {
     let mut output = [0.0; 16];
@@ -459,64 +423,6 @@ pub(crate) fn linear_to_gamma_slice_v3(values: &mut [f32], gamma: f32) {
 /// Convert 16 values; see the module calling-context requirements.
 #[cfg(feature = "transfer")]
 #[archmage::attune(v3, inline(hint))]
-pub(crate) fn tf_srgb_to_linear_v3(values: [f32; 16]) -> [f32; 16] {
-    let mut output = [0.0; 16];
-    for (src, dst) in values
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(output.as_chunks_mut::<4>().0)
-    {
-        let converted = super::x4::tf_srgb_to_linear_v3(*src);
-        dst.copy_from_slice(&converted);
-    }
-    output
-}
-
-/// Convert all values, including a final partial array.
-#[cfg(feature = "transfer")]
-#[archmage::attune(v3, inline(hint))]
-pub(crate) fn tf_srgb_to_linear_slice_v3(values: &mut [f32]) {
-    #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
-    super::x8::tf_srgb_to_linear_slice_v3(values);
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "sse2")))]
-    {
-        crate::kernels::map_slice_inline!(values, 16, |chunk| tf_srgb_to_linear_v3(chunk));
-    }
-}
-
-/// Convert 16 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[archmage::attune(v3, inline(hint))]
-pub(crate) fn tf_linear_to_srgb_v3(values: [f32; 16]) -> [f32; 16] {
-    let mut output = [0.0; 16];
-    for (src, dst) in values
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(output.as_chunks_mut::<4>().0)
-    {
-        let converted = super::x4::tf_linear_to_srgb_v3(*src);
-        dst.copy_from_slice(&converted);
-    }
-    output
-}
-
-/// Convert all values, including a final partial array.
-#[cfg(feature = "transfer")]
-#[archmage::attune(v3, inline(hint))]
-pub(crate) fn tf_linear_to_srgb_slice_v3(values: &mut [f32]) {
-    #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
-    super::x8::tf_linear_to_srgb_slice_v3(values);
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "sse2")))]
-    {
-        crate::kernels::map_slice_inline!(values, 16, |chunk| tf_linear_to_srgb_v3(chunk));
-    }
-}
-
-/// Convert 16 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[archmage::attune(v3, inline(hint))]
 pub(crate) fn bt709_to_linear_v3(values: [f32; 16]) -> [f32; 16] {
     let token = archmage::X64V3Token::from_context();
     crate::tf::bt709::bt709_to_linear_x16(
@@ -773,54 +679,6 @@ pub(crate) fn linear_to_gamma_slice_neon(values: &mut [f32], gamma: f32) {
 /// Convert 16 values; see the module calling-context requirements.
 #[cfg(feature = "transfer")]
 #[archmage::attune(neon, inline(hint))]
-pub(crate) fn tf_srgb_to_linear_neon(values: [f32; 16]) -> [f32; 16] {
-    let mut output = [0.0; 16];
-    for (src, dst) in values
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(output.as_chunks_mut::<4>().0)
-    {
-        let converted = super::x4::tf_srgb_to_linear_neon(*src);
-        dst.copy_from_slice(&converted);
-    }
-    output
-}
-
-/// Convert all values, including a final partial array.
-#[cfg(feature = "transfer")]
-#[archmage::attune(neon, inline(hint))]
-pub(crate) fn tf_srgb_to_linear_slice_neon(values: &mut [f32]) {
-    super::x4::tf_srgb_to_linear_slice_neon(values);
-}
-
-/// Convert 16 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[archmage::attune(neon, inline(hint))]
-pub(crate) fn tf_linear_to_srgb_neon(values: [f32; 16]) -> [f32; 16] {
-    let mut output = [0.0; 16];
-    for (src, dst) in values
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(output.as_chunks_mut::<4>().0)
-    {
-        let converted = super::x4::tf_linear_to_srgb_neon(*src);
-        dst.copy_from_slice(&converted);
-    }
-    output
-}
-
-/// Convert all values, including a final partial array.
-#[cfg(feature = "transfer")]
-#[archmage::attune(neon, inline(hint))]
-pub(crate) fn tf_linear_to_srgb_slice_neon(values: &mut [f32]) {
-    super::x4::tf_linear_to_srgb_slice_neon(values);
-}
-
-/// Convert 16 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[archmage::attune(neon, inline(hint))]
 pub(crate) fn bt709_to_linear_neon(values: [f32; 16]) -> [f32; 16] {
     let token = archmage::NeonToken::from_context();
     crate::tf::bt709::bt709_to_linear_x16(
@@ -1016,54 +874,6 @@ pub(crate) fn linear_to_gamma_wasm128(values: [f32; 16], gamma: f32) -> [f32; 16
 #[archmage::attune(wasm128, inline(hint))]
 pub(crate) fn linear_to_gamma_slice_wasm128(values: &mut [f32], gamma: f32) {
     super::x4::linear_to_gamma_slice_wasm128(values, gamma);
-}
-
-/// Convert 16 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[archmage::attune(wasm128, inline(hint))]
-pub(crate) fn tf_srgb_to_linear_wasm128(values: [f32; 16]) -> [f32; 16] {
-    let mut output = [0.0; 16];
-    for (src, dst) in values
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(output.as_chunks_mut::<4>().0)
-    {
-        let converted = super::x4::tf_srgb_to_linear_wasm128(*src);
-        dst.copy_from_slice(&converted);
-    }
-    output
-}
-
-/// Convert all values, including a final partial array.
-#[cfg(feature = "transfer")]
-#[archmage::attune(wasm128, inline(hint))]
-pub(crate) fn tf_srgb_to_linear_slice_wasm128(values: &mut [f32]) {
-    super::x4::tf_srgb_to_linear_slice_wasm128(values);
-}
-
-/// Convert 16 values; see the module calling-context requirements.
-#[cfg(feature = "transfer")]
-#[archmage::attune(wasm128, inline(hint))]
-pub(crate) fn tf_linear_to_srgb_wasm128(values: [f32; 16]) -> [f32; 16] {
-    let mut output = [0.0; 16];
-    for (src, dst) in values
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(output.as_chunks_mut::<4>().0)
-    {
-        let converted = super::x4::tf_linear_to_srgb_wasm128(*src);
-        dst.copy_from_slice(&converted);
-    }
-    output
-}
-
-/// Convert all values, including a final partial array.
-#[cfg(feature = "transfer")]
-#[archmage::attune(wasm128, inline(hint))]
-pub(crate) fn tf_linear_to_srgb_slice_wasm128(values: &mut [f32]) {
-    super::x4::tf_linear_to_srgb_slice_wasm128(values);
 }
 
 /// Convert 16 values; see the module calling-context requirements.

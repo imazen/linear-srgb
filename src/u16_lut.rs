@@ -32,8 +32,7 @@ static DECODE_LUT: OnceLock<Box<[f32; 65536]>> = OnceLock::new();
 /// to break u16 roundtrip at boundary values.
 ///
 /// LUT generation is one-time (`OnceLock`), so the cost is negligible.
-#[doc(hidden)]
-pub fn generate_decode_lut() -> Box<[f32; 65536]> {
+pub(crate) fn generate_decode_lut() -> Box<[f32; 65536]> {
     let v: Vec<f32> = (0..65536u32)
         .map(|i| crate::rational_poly::srgb_to_linear_fast(i as f32 * (1.0 / 65535.0)))
         .collect();
@@ -64,8 +63,7 @@ pub(crate) const ENCODE_SQRT_SCALE: f32 = (ENCODE_LUT_N - 1) as f32;
 ///
 /// Uses `rational_poly::linear_to_srgb_fast` for platform-independent precision
 /// (see `generate_decode_lut` for rationale).
-#[doc(hidden)]
-pub fn generate_encode_lut() -> Box<[u16; 65537]> {
+pub(crate) fn generate_encode_lut() -> Box<[u16; 65537]> {
     let lut: Vec<u16> = (0..ENCODE_LUT_N as u32)
         .map(|i| {
             let t = i as f32 * (1.0 / ENCODE_SQRT_SCALE);

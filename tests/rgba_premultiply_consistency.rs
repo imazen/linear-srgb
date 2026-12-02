@@ -16,17 +16,10 @@
 //! upstream error. The bounds below are calibrated to those expectations
 //! plus a small safety margin.
 
-// `gamma_to_linear_premultiply_rgba_slice` is deprecated in favor of the
-// sRGB-specific variant, but cross-tier consistency still matters for as
-// long as it ships — flagging callers, not exempting it from the gate.
-#![allow(deprecated)]
-
 use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
-
 use linear_srgb::UNPREMUL_ALPHA_THRESHOLD;
 use linear_srgb::default::{
-    gamma_to_linear_premultiply_rgba_slice, srgb_to_linear_premultiply_rgba_slice,
-    unpremultiply_linear_to_gamma_rgba_slice, unpremultiply_linear_to_srgb_rgba_slice,
+    srgb_to_linear_premultiply_rgba_slice, unpremultiply_linear_to_srgb_rgba_slice,
 };
 
 /// Max absolute element-wise difference between two equally-sized slices.
@@ -177,87 +170,6 @@ fn unpremultiply_linear_to_srgb_rgba_all_tiers_within_tolerance() {
             assert!(
                 diff < TOL_UNPREMUL,
                 "unpremultiply_linear_to_srgb_rgba_slice under '{}': max_diff={diff} (expected <{TOL_UNPREMUL})",
-                perm.label,
-            );
-        } else {
-            reference = Some(data);
-        }
-    });
-}
-
-#[test]
-fn gamma_to_linear_premultiply_rgba_all_tiers_within_tolerance() {
-    let input = generate_rgba_straight_sweep();
-    let gamma = 2.2;
-    let mut reference: Option<Vec<f32>> = None;
-
-    let _ = for_each_token_permutation(CompileTimePolicy::Warn, |perm| {
-        let mut data = input.clone();
-        gamma_to_linear_premultiply_rgba_slice(&mut data, gamma);
-
-        for (i, (a_in, a_out)) in input
-            .iter()
-            .skip(3)
-            .step_by(4)
-            .zip(data.iter().skip(3).step_by(4))
-            .enumerate()
-        {
-            assert_eq!(
-                a_out.to_bits(),
-                a_in.to_bits(),
-                "alpha mutated at pixel {i} under '{}'",
-                perm.label,
-            );
-        }
-
-        if let Some(ref ref_data) = reference {
-            let diff = max_abs_diff(ref_data, &data);
-            // pow_midp polynomial is wider-band than sRGB's piecewise; allow a
-            // bit more headroom than TOL_PREMUL.
-            let tol = 1e-5;
-            assert!(
-                diff < tol,
-                "gamma_to_linear_premultiply_rgba_slice under '{}': max_diff={diff} (expected <{tol})",
-                perm.label,
-            );
-        } else {
-            reference = Some(data);
-        }
-    });
-}
-
-#[test]
-fn unpremultiply_linear_to_gamma_rgba_all_tiers_within_tolerance() {
-    let input = generate_rgba_premultiplied_sweep();
-    let gamma = 2.2;
-    let mut reference: Option<Vec<f32>> = None;
-
-    let _ = for_each_token_permutation(CompileTimePolicy::Warn, |perm| {
-        let mut data = input.clone();
-        unpremultiply_linear_to_gamma_rgba_slice(&mut data, gamma);
-
-        for (i, (a_in, a_out)) in input
-            .iter()
-            .skip(3)
-            .step_by(4)
-            .zip(data.iter().skip(3).step_by(4))
-            .enumerate()
-        {
-            assert_eq!(
-                a_out.to_bits(),
-                a_in.to_bits(),
-                "alpha mutated at pixel {i} under '{}'",
-                perm.label,
-            );
-        }
-
-        if let Some(ref ref_data) = reference {
-            let diff = max_abs_diff(ref_data, &data);
-            // Same TOL_UNPREMUL rationale as the sRGB version: 1/alpha
-            // amplification near threshold is the dominant error source.
-            assert!(
-                diff < TOL_UNPREMUL,
-                "unpremultiply_linear_to_gamma_rgba_slice under '{}': max_diff={diff} (expected <{TOL_UNPREMUL})",
                 perm.label,
             );
         } else {

@@ -461,46 +461,9 @@ pub fn linear_to_gamma_f64(linear: f64, gamma: f64) -> f64 {
 // u8 LUT-based conversion (moved from simd.rs — pure table lookup, not SIMD)
 // ============================================================================
 
-/// Precomputed sRGB u8 → linear f32 lookup table.
-/// Uses C0-continuous (moxcms) constants for the compile-time Newton's method computation.
-static SRGB_U8_TO_LINEAR_LUT: [f32; 256] = {
-    // C0-continuous constants (must match the module-level constants)
-    const THRESHOLD: f64 = 12.92 * 0.003_041_282_560_127_521; // ≈ 0.03929
-    const A: f64 = 0.055_010_718_947_586_6;
-    const A_PLUS_1: f64 = 1.055_010_718_947_586_6;
-
-    let mut lut = [0.0f32; 256];
-    let mut i = 0;
-    while i < 256 {
-        let srgb = i as f64 / 255.0;
-        let linear = if srgb <= THRESHOLD {
-            srgb / 12.92
-        } else {
-            // pow(base, 2.4) via Newton's method since powf isn't const
-            let base = (srgb + A) / A_PLUS_1;
-            // Square-and-multiply for 2.4 = 2 + 0.4
-            let sq = base * base; // base^2
-            // base^0.4 = (base^2)^(1/5) via Newton: find x where x^5 = base^2
-            let target = sq;
-            let mut x = 0.5f64;
-            let mut iter = 0;
-            while iter < 100 {
-                let x4 = x * x * x * x;
-                let x5 = x4 * x;
-                x = x - (x5 - target) / (5.0 * x4);
-                iter += 1;
-            }
-            sq * x // base^2 * base^0.4 = base^2.4
-        };
-        lut[i] = linear as f32;
-        i += 1;
-    }
-    lut
-};
-
 #[inline]
 fn get_lut() -> &'static [f32; 256] {
-    &SRGB_U8_TO_LINEAR_LUT
+    crate::const_luts::linear_table_8()
 }
 
 /// Convert a single sRGB u8 value to linear f32 using LUT lookup.

@@ -251,34 +251,6 @@ fn unpremultiply_linear_to_srgb_u8_all_tiers_match() {
 }
 
 #[test]
-#[allow(deprecated)]
-fn linear_to_srgb_u16_fast_all_tiers_match() {
-    use linear_srgb::default::linear_to_srgb_u16_slice_fast;
-
-    // Sqrt-indexed LUT gives bit-identical output across tiers (same formula,
-    // same LUT; the SIMD sqrt/truncate round deterministically to the same
-    // integer index).
-    let input = generate_f32_input(4096);
-    let mut reference_hash = None;
-
-    let _ = for_each_token_permutation(CompileTimePolicy::Warn, |perm| {
-        let mut output = vec![0u16; input.len()];
-        linear_to_srgb_u16_slice_fast(&input, &mut output);
-        let h = hash_bytes(bytemuck::cast_slice(&output));
-
-        if let Some(ref_h) = reference_hash {
-            assert_eq!(
-                h, ref_h,
-                "linear_to_srgb_u16_slice_fast output differs under '{}'",
-                perm.label,
-            );
-        } else {
-            reference_hash = Some(h);
-        }
-    });
-}
-
-#[test]
 fn linear_to_srgb_u16_rgba_fast_all_tiers_match() {
     let input: Vec<f32> = (0..4096)
         .map(|i| {

@@ -38,12 +38,6 @@ fn set_simd(_on: bool) -> bool {
 
 const N: usize = 1 << 20;
 
-// `gamma_to_linear_premultiply_rgba_slice` and
-// `unpremultiply_linear_to_gamma_rgba_slice` are deprecated but still shipped,
-// and this bench exists precisely to measure them against their sRGB
-// replacements until they are removed. Benchmarking a deprecated API is not the
-// accidental use the lint is aimed at.
-#[allow(deprecated)]
 fn bench(suite: &mut Suite) {
     if !set_simd(true) || !set_simd(false) {
         eprintln!("[kernel_tiers] SIMD tier not toggleable here. Skipping.");
@@ -224,14 +218,6 @@ fn bench(suite: &mut Suite) {
         "linear_to_gamma_slice",
         linear_srgb::default::linear_to_gamma_slice
     );
-    inplace_gamma!(
-        "gamma_to_linear_premul_rgba",
-        linear_srgb::default::gamma_to_linear_premultiply_rgba_slice
-    );
-    inplace_gamma!(
-        "unpremul_linear_to_gamma_rgba",
-        linear_srgb::default::unpremultiply_linear_to_gamma_rgba_slice
-    );
 
     // Out-of-place conversions.
     let u16src: &'static [u16] = Box::leak(
@@ -252,12 +238,6 @@ fn bench(suite: &mut Suite) {
         N * 4,
         vec![0u16; N],
         |o: &mut Vec<u16>| linear_srgb::default::linear_to_srgb_u16_slice(f32src, o)
-    );
-    outplace!(
-        "linear_to_srgb_u16_slice_fast",
-        N * 4,
-        vec![0u16; N],
-        |o: &mut Vec<u16>| linear_srgb::default::linear_to_srgb_u16_slice_fast(f32src, o)
     );
     outplace!(
         "linear_to_srgb_u16_rgba_slice",

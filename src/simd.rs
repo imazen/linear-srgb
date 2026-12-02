@@ -1006,119 +1006,6 @@ pub fn linear_to_srgb_u16_slice(input: &[f32], output: &mut [u16]) {
     )
 }
 
-// ---------- SIMD-indexed sqrt-LUT path for linear_to_srgb_u16_slice_fast ----------
-//
-// Same shape as the u8 LUT path but with sqrt-indexing:
-//   idx = (sqrt(clamp(linear)) * ENCODE_SQRT_SCALE + 0.5) as usize
-// SIMD does clamp, sqrt, FMA(65536, 0.5), cvttps2dq; the scalar LUT loads
-// following each SIMD chunk are independent so they issue in parallel.
-// Bit-exact output across all tiers (same formula).
-//
-// Requires `std` because the sqrt-LUT is lazily initialized via OnceLock.
-// In `no_std` the scalar fallback uses the full polynomial (no LUT).
-
-#[cfg(feature = "std")]
-#[cold]
-#[inline(never)]
-fn linear_to_srgb_u16_fast_tail_cold<const N: usize>(
-    lut: &[u16; crate::u16_lut::ENCODE_LUT_N],
-    in_rem: &[f32],
-    out_rem: &mut [u16],
-) {
-    const { assert!(N.is_power_of_two()) };
-    let max_idx = crate::u16_lut::ENCODE_LUT_N - 1;
-    let n = in_rem.len().min(out_rem.len()) & (N - 1);
-    for (inp, out) in in_rem[..n].iter().zip(out_rem[..n].iter_mut()) {
-        let clamped = inp.clamp(0.0, 1.0);
-        let idx = (crate::mlaf::hw_sqrt_f32(clamped) * crate::u16_lut::ENCODE_SQRT_SCALE + 0.5)
-            as u32 as usize;
-        *out = lut[idx.min(max_idx)];
-    }
-}
-
-#[cfg(feature = "std")]
-#[archmage::magetypes(define(f32x16), v4(cfg(avx512)), v3, neon, wasm128, scalar)]
-fn linear_to_srgb_u16_slice_fast_tier(token: Token, input: &[f32], output: &mut [u16]) {
-    const TRUNC: u32 = magetypes::numerics::IntConvert::new()
-        .trunc()
-        .in_range()
-        .bits();
-    let lut = crate::u16_lut::encode_lut();
-    let max_idx = crate::u16_lut::ENCODE_LUT_N - 1;
-    if cfg!(any(target_arch = "aarch64", target_arch = "wasm32"))
-        || archmage::IntoConcreteToken::as_scalar(token).is_some()
-    {
-        let zero = magetypes::simd::generic::f32x4::zero_t(token);
-        let one = magetypes::simd::generic::f32x4::splat_t(token, 1.0);
-        let scale =
-            magetypes::simd::generic::f32x4::splat_t(token, crate::u16_lut::ENCODE_SQRT_SCALE);
-        let bias = magetypes::simd::generic::f32x4::splat_t(token, 0.5);
-        let (in_chunks, in_rem) = input.as_chunks::<4>();
-        let (out_chunks, out_rem) = output.as_chunks_mut::<4>();
-        for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-            let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
-            let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
-            let idx_f = clamped.fast_sqrt().mla(scale, bias);
-            let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
-            out[0] = lut[(idx_i[0] as u32 as usize).min(max_idx)];
-            out[1] = lut[(idx_i[1] as u32 as usize).min(max_idx)];
-            out[2] = lut[(idx_i[2] as u32 as usize).min(max_idx)];
-            out[3] = lut[(idx_i[3] as u32 as usize).min(max_idx)];
-        }
-        if !in_rem.is_empty() {
-            linear_to_srgb_u16_fast_tail_cold::<4>(lut, in_rem, out_rem);
-        }
-        return;
-    }
-    let zero = f32x16::zero_t(token);
-    let one = f32x16::splat_t(token, 1.0);
-    let scale = f32x16::splat_t(token, crate::u16_lut::ENCODE_SQRT_SCALE);
-    let bias = f32x16::splat_t(token, 0.5);
-    let (in_chunks, in_rem) = input.as_chunks::<16>();
-    let (out_chunks, out_rem) = output.as_chunks_mut::<16>();
-    for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-        let v = f32x16::from_array_t(token, *inp);
-        let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
-        let idx_f = clamped.fast_sqrt().mla(scale, bias);
-        let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
-        for i in 0..16 {
-            out[i] = lut[(idx_i[i] as u32 as usize).min(max_idx)];
-        }
-    }
-    if !in_rem.is_empty() {
-        linear_to_srgb_u16_fast_tail_cold::<16>(lut, in_rem, out_rem);
-    }
-}
-
-/// Convert linear f32 values to sRGB u16 using sqrt-indexed LUT (~10× faster).
-///
-/// Max ±1 u16 roundtrip error, 94.2% exact. SIMD-computes the sqrt-based
-/// index 4/8/16-wide per chunk so the scalar LUT loads can issue in
-/// parallel. See [`linear_to_srgb_u16_fast`](crate::scalar::linear_to_srgb_u16_fast)
-/// for the exact formula.
-///
-/// # Panics
-/// Panics if `input.len() != output.len()`.
-#[inline]
-pub fn linear_to_srgb_u16_slice_fast(input: &[f32], output: &mut [u16]) {
-    assert_eq!(input.len(), output.len());
-    // The sqrt-LUT only exists with `std`. Without `std`, fall back to the
-    // scalar polynomial path used by `linear_to_srgb_u16_fast`.
-    #[cfg(feature = "std")]
-    {
-        incant!(
-            linear_to_srgb_u16_slice_fast_tier(input, output),
-            [v4, v3, neon, wasm128, scalar]
-        )
-    }
-    #[cfg(not(feature = "std"))]
-    {
-        for (inp, out) in input.iter().zip(output.iter_mut()) {
-            *out = crate::scalar::linear_to_srgb_u16_fast(*inp);
-        }
-    }
-}
-
 // ============================================================================
 // RGBA u8 Batch Functions (LUT-based, alpha passthrough)
 // ============================================================================
@@ -2178,327 +2065,6 @@ fn linear_to_gamma_rgba_slice_tier(token: Token, values: &mut [f32], gamma: f32)
 pub fn linear_to_gamma_rgba_slice(values: &mut [f32], gamma: f32) {
     incant!(
         linear_to_gamma_rgba_slice_tier(values, gamma),
-        [v4, v3, neon, wasm128, scalar]
-    )
-}
-
-// ============================================================================
-// Custom Gamma + Premultiply RGBA f32 (SIMD-fused single-pass)
-// ============================================================================
-
-#[archmage::magetypes(define(f32x16), v4(cfg(avx512)), v3, neon, wasm128, scalar)]
-fn gamma_to_linear_premultiply_rgba_slice_tier(token: Token, values: &mut [f32], gamma: f32) {
-    if cfg!(any(target_arch = "aarch64", target_arch = "wasm32"))
-        || archmage::IntoConcreteToken::as_scalar(token).is_some()
-    {
-        if !(0.0..=4.0).contains(&gamma) {
-            for pixel in values.as_chunks_mut::<4>().0 {
-                let original = magetypes::simd::generic::f32x4::load_t(token, pixel);
-                let out = crate::tf::math::gamma_outside_fit(original.to_array(), gamma);
-                (magetypes::simd::generic::f32x4::from_array_t(token, out)
-                    * original.broadcast_rgba_alpha())
-                .with_rgba_alpha(original)
-                .store(pixel);
-            }
-            return;
-        }
-        if gamma == 0.0 {
-            for pixel in values.as_chunks_mut::<4>().0 {
-                let original = magetypes::simd::generic::f32x4::load_t(token, pixel);
-                (crate::tf::math::gamma_zero_x4(token, original) * original.broadcast_rgba_alpha())
-                    .with_rgba_alpha(original)
-                    .store(pixel);
-            }
-            return;
-        }
-        for pixel in values.as_chunks_mut::<4>().0 {
-            let original = magetypes::simd::generic::f32x4::load_t(token, pixel);
-            let linear = crate::tf::math::gamma_in_range_x4(token, original, gamma);
-            (linear * original.broadcast_rgba_alpha())
-                .with_rgba_alpha(original)
-                .store(pixel);
-        }
-        return;
-    }
-    if !(0.0..=4.0).contains(&gamma) {
-        fn tail_out<T: magetypes::simd::backends::F32x16Convert>(
-            (token, gamma): (T, f32),
-            chunk: &mut [f32; 16],
-        ) {
-            let original = magetypes::simd::generic::f32x16::load_t(token, chunk);
-            let out = crate::tf::math::gamma_outside_fit(original.to_array(), gamma);
-            (magetypes::simd::generic::f32x16::from_array_t(token, out)
-                * original.broadcast_rgba_alpha())
-            .with_rgba_alpha(original)
-            .store(chunk);
-        }
-        map_rgba_slice_inline!(
-            values,
-            (token, gamma),
-            |chunk| {
-                let original = f32x16::load_t(token, chunk);
-                let out = crate::tf::math::gamma_outside_fit(original.to_array(), gamma);
-                (f32x16::from_array_t(token, out) * original.broadcast_rgba_alpha())
-                    .with_rgba_alpha(original)
-                    .store(chunk);
-            },
-            tail_out::<Token>
-        );
-        return;
-    }
-    if gamma == 0.0 {
-        fn tail_zero<T: magetypes::simd::backends::F32x16Convert>(token: T, chunk: &mut [f32; 16]) {
-            let original = magetypes::simd::generic::f32x16::load_t(token, chunk);
-            (crate::tf::math::gamma_zero_x16(token, original) * original.broadcast_rgba_alpha())
-                .with_rgba_alpha(original)
-                .store(chunk);
-        }
-        map_rgba_slice_inline!(
-            values,
-            token,
-            |chunk| {
-                let original = f32x16::load_t(token, chunk);
-                (crate::tf::math::gamma_zero_x16(token, original)
-                    * original.broadcast_rgba_alpha())
-                .with_rgba_alpha(original)
-                .store(chunk);
-            },
-            tail_zero::<Token>
-        );
-        return;
-    }
-    fn tail_in<T: magetypes::simd::backends::F32x16Convert>(
-        (token, gamma): (T, f32),
-        chunk: &mut [f32; 16],
-    ) {
-        let original = magetypes::simd::generic::f32x16::load_t(token, chunk);
-        let linear = crate::tf::math::gamma_in_range_x16(token, original, gamma);
-        (linear * original.broadcast_rgba_alpha())
-            .with_rgba_alpha(original)
-            .store(chunk);
-    }
-    map_rgba_slice_inline!(
-        values,
-        (token, gamma),
-        |chunk| {
-            let original = f32x16::load_t(token, chunk);
-            let linear = crate::tf::math::gamma_in_range_x16(token, original, gamma);
-            (linear * original.broadcast_rgba_alpha())
-                .with_rgba_alpha(original)
-                .store(chunk);
-        },
-        tail_in::<Token>
-    );
-}
-
-/// Convert gamma-encoded RGBA to linear premultiplied RGBA in-place.
-///
-/// Each RGB channel is decoded via `x.powf(gamma)`, then multiplied by the
-/// alpha channel — in a single SIMD pass. Alpha is left unchanged.
-///
-/// Input: `[R_gamma, G_gamma, B_gamma, A, ...]` (straight alpha)
-/// Output: `[R_linear*A, G_linear*A, B_linear*A, A, ...]` (premultiplied)
-///
-/// Trailing elements that don't form a complete RGBA pixel are ignored.
-///
-/// # Example
-/// ```
-/// #[allow(deprecated)]
-/// # fn main() {
-/// use linear_srgb::default::gamma_to_linear_premultiply_rgba_slice;
-///
-/// let mut rgba = vec![0.5f32, 0.5, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0];
-/// gamma_to_linear_premultiply_rgba_slice(&mut rgba, 2.2);
-/// // gamma_to_linear(0.5, 2.2) ≈ 0.218, × 0.5 ≈ 0.109
-/// assert!(rgba[0] < 0.12);
-/// assert_eq!(rgba[3], 0.5); // alpha preserved
-/// # }
-/// ```
-#[deprecated(
-    since = "0.6.4",
-    note = "use srgb_to_linear_premultiply_rgba_slice instead; gamma-based premultiply will be removed in a future release"
-)]
-#[inline]
-pub fn gamma_to_linear_premultiply_rgba_slice(values: &mut [f32], gamma: f32) {
-    incant!(
-        gamma_to_linear_premultiply_rgba_slice_tier(values, gamma),
-        [v4, v3, neon, wasm128, scalar]
-    )
-}
-
-// ============================================================================
-// Unpremultiply + Linear→Gamma RGBA f32 (SIMD-fused single-pass)
-// ============================================================================
-
-#[archmage::magetypes(define(f32x16), v4(cfg(avx512)), v3, neon, wasm128, scalar)]
-fn unpremultiply_linear_to_gamma_rgba_slice_tier(token: Token, values: &mut [f32], gamma: f32) {
-    let exponent = 1.0 / gamma;
-    if cfg!(any(target_arch = "aarch64", target_arch = "wasm32"))
-        || archmage::IntoConcreteToken::as_scalar(token).is_some()
-    {
-        let one = magetypes::simd::generic::f32x4::splat_t(token, 1.0);
-        let threshold =
-            magetypes::simd::generic::f32x4::splat_t(token, crate::UNPREMUL_ALPHA_THRESHOLD);
-        if !(0.0..=4.0).contains(&exponent) {
-            for pixel in values.as_chunks_mut::<4>().0 {
-                let original = magetypes::simd::generic::f32x4::load_t(token, pixel);
-                let alpha = original.broadcast_rgba_alpha();
-                let inv_alpha = (one / alpha) & alpha.simd_gt(threshold);
-                let out =
-                    crate::tf::math::gamma_outside_fit((original * inv_alpha).to_array(), exponent);
-                magetypes::simd::generic::f32x4::from_array_t(token, out)
-                    .with_rgba_alpha(original)
-                    .store(pixel);
-            }
-            return;
-        }
-        if exponent == 0.0 {
-            for pixel in values.as_chunks_mut::<4>().0 {
-                let original = magetypes::simd::generic::f32x4::load_t(token, pixel);
-                let alpha = original.broadcast_rgba_alpha();
-                let inv_alpha = (one / alpha) & alpha.simd_gt(threshold);
-                crate::tf::math::gamma_zero_x4(token, original * inv_alpha)
-                    .with_rgba_alpha(original)
-                    .store(pixel);
-            }
-            return;
-        }
-        for pixel in values.as_chunks_mut::<4>().0 {
-            let original = magetypes::simd::generic::f32x4::load_t(token, pixel);
-            let alpha = original.broadcast_rgba_alpha();
-            let inv_alpha = (one / alpha) & alpha.simd_gt(threshold);
-            crate::tf::math::gamma_in_range_x4(token, original * inv_alpha, exponent)
-                .with_rgba_alpha(original)
-                .store(pixel);
-        }
-        return;
-    }
-    let one = f32x16::splat_t(token, 1.0);
-    let threshold = f32x16::splat_t(token, crate::UNPREMUL_ALPHA_THRESHOLD);
-    if !(0.0..=4.0).contains(&exponent) {
-        fn tail_out<T: magetypes::simd::backends::F32x16Convert>(
-            (token, exponent): (T, f32),
-            chunk: &mut [f32; 16],
-        ) {
-            let one = magetypes::simd::generic::f32x16::splat_t(token, 1.0);
-            let threshold =
-                magetypes::simd::generic::f32x16::splat_t(token, crate::UNPREMUL_ALPHA_THRESHOLD);
-            let original = magetypes::simd::generic::f32x16::load_t(token, chunk);
-            let alpha = original.broadcast_rgba_alpha();
-            let inv_alpha = (one / alpha) & alpha.simd_gt(threshold);
-            let out =
-                crate::tf::math::gamma_outside_fit((original * inv_alpha).to_array(), exponent);
-            magetypes::simd::generic::f32x16::from_array_t(token, out)
-                .with_rgba_alpha(original)
-                .store(chunk);
-        }
-        map_rgba_slice_inline!(
-            values,
-            (token, exponent),
-            |chunk| {
-                let original = f32x16::load_t(token, chunk);
-                let alpha = original.broadcast_rgba_alpha();
-                let inv_alpha = (one / alpha) & alpha.simd_gt(threshold);
-                let out =
-                    crate::tf::math::gamma_outside_fit((original * inv_alpha).to_array(), exponent);
-                f32x16::from_array_t(token, out)
-                    .with_rgba_alpha(original)
-                    .store(chunk);
-            },
-            tail_out::<Token>
-        );
-        return;
-    }
-    if exponent == 0.0 {
-        fn tail_zero<T: magetypes::simd::backends::F32x16Convert>(token: T, chunk: &mut [f32; 16]) {
-            let one = magetypes::simd::generic::f32x16::splat_t(token, 1.0);
-            let threshold =
-                magetypes::simd::generic::f32x16::splat_t(token, crate::UNPREMUL_ALPHA_THRESHOLD);
-            let original = magetypes::simd::generic::f32x16::load_t(token, chunk);
-            let alpha = original.broadcast_rgba_alpha();
-            let inv_alpha = (one / alpha) & alpha.simd_gt(threshold);
-            crate::tf::math::gamma_zero_x16(token, original * inv_alpha)
-                .with_rgba_alpha(original)
-                .store(chunk);
-        }
-        map_rgba_slice_inline!(
-            values,
-            token,
-            |chunk| {
-                let original = f32x16::load_t(token, chunk);
-                let alpha = original.broadcast_rgba_alpha();
-                let inv_alpha = (one / alpha) & alpha.simd_gt(threshold);
-                crate::tf::math::gamma_zero_x16(token, original * inv_alpha)
-                    .with_rgba_alpha(original)
-                    .store(chunk);
-            },
-            tail_zero::<Token>
-        );
-        return;
-    }
-    fn tail_in<T: magetypes::simd::backends::F32x16Convert>(
-        (token, exponent): (T, f32),
-        chunk: &mut [f32; 16],
-    ) {
-        let one = magetypes::simd::generic::f32x16::splat_t(token, 1.0);
-        let threshold =
-            magetypes::simd::generic::f32x16::splat_t(token, crate::UNPREMUL_ALPHA_THRESHOLD);
-        let original = magetypes::simd::generic::f32x16::load_t(token, chunk);
-        let alpha = original.broadcast_rgba_alpha();
-        let inv_alpha = (one / alpha) & alpha.simd_gt(threshold);
-        crate::tf::math::gamma_in_range_x16(token, original * inv_alpha, exponent)
-            .with_rgba_alpha(original)
-            .store(chunk);
-    }
-    map_rgba_slice_inline!(
-        values,
-        (token, exponent),
-        |chunk| {
-            let original = f32x16::load_t(token, chunk);
-            let alpha = original.broadcast_rgba_alpha();
-            let inv_alpha = (one / alpha) & alpha.simd_gt(threshold);
-            crate::tf::math::gamma_in_range_x16(token, original * inv_alpha, exponent)
-                .with_rgba_alpha(original)
-                .store(chunk);
-        },
-        tail_in::<Token>
-    );
-}
-
-/// Convert linear premultiplied RGBA to gamma-encoded straight-alpha RGBA in-place.
-///
-/// Each RGB channel is divided by alpha, then encoded via `x.powf(1.0 / gamma)`
-/// — in a single SIMD pass. Alpha is left unchanged.
-///
-/// Input: `[R_linear*A, G_linear*A, B_linear*A, A, ...]` (premultiplied)
-/// Output: `[R_gamma, G_gamma, B_gamma, A, ...]` (straight alpha)
-///
-/// When alpha is zero, the RGB channels are set to zero. Trailing elements
-/// that don't form a complete RGBA pixel are ignored.
-///
-/// # Example
-/// ```
-/// #[allow(deprecated)]
-/// # fn main() {
-/// use linear_srgb::default::{gamma_to_linear_premultiply_rgba_slice,
-///     unpremultiply_linear_to_gamma_rgba_slice};
-///
-/// let mut rgba = vec![0.5f32, 0.5, 0.5, 0.75, 0.0, 0.0, 0.0, 0.0];
-/// gamma_to_linear_premultiply_rgba_slice(&mut rgba, 2.2);
-/// unpremultiply_linear_to_gamma_rgba_slice(&mut rgba, 2.2);
-/// assert!((rgba[0] - 0.5).abs() < 1e-3); // roundtrips
-/// assert_eq!(rgba[3], 0.75);              // alpha preserved
-/// assert_eq!(rgba[4], 0.0);               // transparent pixel stays zero
-/// # }
-/// ```
-#[deprecated(
-    since = "0.6.4",
-    note = "use unpremultiply_linear_to_srgb_rgba_slice instead; gamma-based unpremultiply will be removed in a future release"
-)]
-#[inline]
-pub fn unpremultiply_linear_to_gamma_rgba_slice(values: &mut [f32], gamma: f32) {
-    incant!(
-        unpremultiply_linear_to_gamma_rgba_slice_tier(values, gamma),
         [v4, v3, neon, wasm128, scalar]
     )
 }
@@ -3932,56 +3498,6 @@ mod tests {
         }
     }
 
-    #[test]
-    #[allow(deprecated)]
-    fn gamma_premultiply_roundtrip() {
-        // Exercise SIMD tiers with various pixel counts (1..=17 covers
-        // scalar remainder, V3 8-wide, and V4 16-wide paths)
-        for num_pixels in 1..=17 {
-            let mut rgba: Vec<f32> = (0..num_pixels)
-                .flat_map(|i| {
-                    let v = i as f32 / num_pixels as f32;
-                    [v, v * 0.5, v * 0.8, 0.75]
-                })
-                .collect();
-            let original = rgba.clone();
-
-            gamma_to_linear_premultiply_rgba_slice(&mut rgba, 2.2);
-            unpremultiply_linear_to_gamma_rgba_slice(&mut rgba, 2.2);
-
-            for (i, (&orig, &conv)) in original.iter().zip(rgba.iter()).enumerate() {
-                if i % 4 == 3 {
-                    assert_eq!(orig, conv, "alpha changed at {i}/{num_pixels}");
-                } else {
-                    assert!(
-                        (orig - conv).abs() < 2e-3,
-                        "gamma premul roundtrip at {i}/{num_pixels}: {orig} -> {conv}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    #[allow(deprecated)]
-    fn gamma_premultiply_zero_alpha() {
-        let mut rgba = vec![0.5f32, 0.5, 0.5, 0.0, 0.8, 0.8, 0.8, 1.0];
-        gamma_to_linear_premultiply_rgba_slice(&mut rgba, 2.2);
-        // Zero alpha: RGB should be 0
-        assert_eq!(rgba[0], 0.0);
-        assert_eq!(rgba[1], 0.0);
-        assert_eq!(rgba[2], 0.0);
-        assert_eq!(rgba[3], 0.0);
-        // Full alpha: gamma_to_linear(0.8, 2.2)
-        assert!(rgba[4] > 0.0);
-        assert_eq!(rgba[7], 1.0);
-
-        unpremultiply_linear_to_gamma_rgba_slice(&mut rgba, 2.2);
-        assert_eq!(rgba[0], 0.0);
-        assert_eq!(rgba[3], 0.0);
-        assert!((rgba[4] - 0.8).abs() < 2e-3);
-    }
-
     /// Deterministic RGBA sweep for the custom-gamma RGBA slices. R/G/B
     /// include values outside [0, 1] (which the gamma path clamps) and
     /// alpha is outside [0, 1] and never a fixed point of x^g, so any
@@ -4455,6 +3971,9 @@ mod tests {
     #[cfg(feature = "transfer")]
     mod tf_slice_parity {
         use super::super::*;
+        use crate::tf::bt709::{bt709_to_linear, linear_to_bt709};
+        use crate::tf::hlg::{hlg_to_linear, linear_to_hlg};
+        use crate::tf::pq::{linear_to_pq, pq_to_linear};
         use std::vec::Vec;
 
         fn sweep() -> Vec<f32> {
@@ -4489,7 +4008,7 @@ mod tests {
             check(
                 "bt709_to_linear_slice",
                 bt709_to_linear_slice,
-                crate::tf::bt709_to_linear,
+                bt709_to_linear,
                 1e-5,
             );
         }
@@ -4499,29 +4018,19 @@ mod tests {
             check(
                 "linear_to_bt709_slice",
                 linear_to_bt709_slice,
-                crate::tf::linear_to_bt709,
+                linear_to_bt709,
                 1e-4,
             );
         }
 
         #[test]
         fn pq_to_linear_slice_matches_scalar() {
-            check(
-                "pq_to_linear_slice",
-                pq_to_linear_slice,
-                crate::tf::pq_to_linear,
-                1e-5,
-            );
+            check("pq_to_linear_slice", pq_to_linear_slice, pq_to_linear, 1e-5);
         }
 
         #[test]
         fn linear_to_pq_slice_matches_scalar() {
-            check(
-                "linear_to_pq_slice",
-                linear_to_pq_slice,
-                crate::tf::linear_to_pq,
-                1e-5,
-            );
+            check("linear_to_pq_slice", linear_to_pq_slice, linear_to_pq, 1e-5);
         }
 
         #[test]
@@ -4529,7 +4038,7 @@ mod tests {
             check(
                 "hlg_to_linear_slice",
                 hlg_to_linear_slice,
-                crate::tf::hlg_to_linear,
+                hlg_to_linear,
                 1e-4,
             );
         }
@@ -4539,7 +4048,7 @@ mod tests {
             check(
                 "linear_to_hlg_slice",
                 linear_to_hlg_slice,
-                crate::tf::linear_to_hlg,
+                linear_to_hlg,
                 1e-4,
             );
         }
@@ -4605,7 +4114,7 @@ mod tests {
             check_rgba(
                 "bt709_to_linear_rgba_slice",
                 bt709_to_linear_rgba_slice,
-                crate::tf::bt709_to_linear,
+                bt709_to_linear,
                 1e-5,
             );
         }
@@ -4615,7 +4124,7 @@ mod tests {
             check_rgba(
                 "linear_to_bt709_rgba_slice",
                 linear_to_bt709_rgba_slice,
-                crate::tf::linear_to_bt709,
+                linear_to_bt709,
                 1e-4,
             );
         }
@@ -4625,7 +4134,7 @@ mod tests {
             check_rgba(
                 "pq_to_linear_rgba_slice",
                 pq_to_linear_rgba_slice,
-                crate::tf::pq_to_linear,
+                pq_to_linear,
                 1e-5,
             );
         }
@@ -4635,7 +4144,7 @@ mod tests {
             check_rgba(
                 "linear_to_pq_rgba_slice",
                 linear_to_pq_rgba_slice,
-                crate::tf::linear_to_pq,
+                linear_to_pq,
                 1e-5,
             );
         }
@@ -4645,7 +4154,7 @@ mod tests {
             check_rgba(
                 "hlg_to_linear_rgba_slice",
                 hlg_to_linear_rgba_slice,
-                crate::tf::hlg_to_linear,
+                hlg_to_linear,
                 1e-4,
             );
         }
@@ -4655,7 +4164,7 @@ mod tests {
             check_rgba(
                 "linear_to_hlg_rgba_slice",
                 linear_to_hlg_rgba_slice,
-                crate::tf::linear_to_hlg,
+                linear_to_hlg,
                 1e-4,
             );
         }

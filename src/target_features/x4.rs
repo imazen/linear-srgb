@@ -20,22 +20,6 @@ entry!(x4, v3, archmage::X64V3Token; #[cfg(all(target_arch = "x86_64", target_fe
     fn linear_to_gamma_slice_v3(values: &mut [f32], gamma: f32));
 entry!(x4, v3, archmage::X64V3Token; #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 #[cfg(feature = "transfer")]
-#[deprecated(since = "0.6.14", note = "use target_features::x4::srgb_to_linear_v3 for the same results")]
-    fn tf_srgb_to_linear_v3(values: [f32; 4]) -> [f32; 4]);
-entry!(x4, v3, archmage::X64V3Token; #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
-#[cfg(feature = "transfer")]
-#[deprecated(since = "0.6.14", note = "use target_features::x4::srgb_to_linear_slice_v3 for the same results")]
-    fn tf_srgb_to_linear_slice_v3(values: &mut [f32]));
-entry!(x4, v3, archmage::X64V3Token; #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
-#[cfg(feature = "transfer")]
-#[deprecated(since = "0.6.14", note = "use target_features::x4::linear_to_srgb_v3 for the same results")]
-    fn tf_linear_to_srgb_v3(values: [f32; 4]) -> [f32; 4]);
-entry!(x4, v3, archmage::X64V3Token; #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
-#[cfg(feature = "transfer")]
-#[deprecated(since = "0.6.14", note = "use target_features::x4::linear_to_srgb_slice_v3 for the same results")]
-    fn tf_linear_to_srgb_slice_v3(values: &mut [f32]));
-entry!(x4, v3, archmage::X64V3Token; #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
-#[cfg(feature = "transfer")]
     fn bt709_to_linear_v3(values: [f32; 4]) -> [f32; 4]);
 entry!(x4, v3, archmage::X64V3Token; #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 #[cfg(feature = "transfer")]
@@ -92,22 +76,6 @@ entry!(x4, neon, archmage::NeonToken; #[cfg(target_arch = "aarch64")]
     fn linear_to_gamma_slice_neon(values: &mut [f32], gamma: f32));
 entry!(x4, neon, archmage::NeonToken; #[cfg(target_arch = "aarch64")]
 #[cfg(feature = "transfer")]
-#[deprecated(since = "0.6.14", note = "use target_features::x4::srgb_to_linear_neon for the same results")]
-    fn tf_srgb_to_linear_neon(values: [f32; 4]) -> [f32; 4]);
-entry!(x4, neon, archmage::NeonToken; #[cfg(target_arch = "aarch64")]
-#[cfg(feature = "transfer")]
-#[deprecated(since = "0.6.14", note = "use target_features::x4::srgb_to_linear_slice_neon for the same results")]
-    fn tf_srgb_to_linear_slice_neon(values: &mut [f32]));
-entry!(x4, neon, archmage::NeonToken; #[cfg(target_arch = "aarch64")]
-#[cfg(feature = "transfer")]
-#[deprecated(since = "0.6.14", note = "use target_features::x4::linear_to_srgb_neon for the same results")]
-    fn tf_linear_to_srgb_neon(values: [f32; 4]) -> [f32; 4]);
-entry!(x4, neon, archmage::NeonToken; #[cfg(target_arch = "aarch64")]
-#[cfg(feature = "transfer")]
-#[deprecated(since = "0.6.14", note = "use target_features::x4::linear_to_srgb_slice_neon for the same results")]
-    fn tf_linear_to_srgb_slice_neon(values: &mut [f32]));
-entry!(x4, neon, archmage::NeonToken; #[cfg(target_arch = "aarch64")]
-#[cfg(feature = "transfer")]
     fn bt709_to_linear_neon(values: [f32; 4]) -> [f32; 4]);
 entry!(x4, neon, archmage::NeonToken; #[cfg(target_arch = "aarch64")]
 #[cfg(feature = "transfer")]
@@ -162,22 +130,6 @@ entry!(x4, wasm128, archmage::Wasm128Token; #[cfg(target_arch = "wasm32")]
     fn linear_to_gamma_wasm128(values: [f32; 4], gamma: f32) -> [f32; 4]);
 entry!(x4, wasm128, archmage::Wasm128Token; #[cfg(target_arch = "wasm32")]
     fn linear_to_gamma_slice_wasm128(values: &mut [f32], gamma: f32));
-entry!(x4, wasm128, archmage::Wasm128Token; #[cfg(target_arch = "wasm32")]
-#[cfg(feature = "transfer")]
-#[deprecated(since = "0.6.14", note = "use target_features::x4::srgb_to_linear_wasm128 for the same results")]
-    fn tf_srgb_to_linear_wasm128(values: [f32; 4]) -> [f32; 4]);
-entry!(x4, wasm128, archmage::Wasm128Token; #[cfg(target_arch = "wasm32")]
-#[cfg(feature = "transfer")]
-#[deprecated(since = "0.6.14", note = "use target_features::x4::srgb_to_linear_slice_wasm128 for the same results")]
-    fn tf_srgb_to_linear_slice_wasm128(values: &mut [f32]));
-entry!(x4, wasm128, archmage::Wasm128Token; #[cfg(target_arch = "wasm32")]
-#[cfg(feature = "transfer")]
-#[deprecated(since = "0.6.14", note = "use target_features::x4::linear_to_srgb_wasm128 for the same results")]
-    fn tf_linear_to_srgb_wasm128(values: [f32; 4]) -> [f32; 4]);
-entry!(x4, wasm128, archmage::Wasm128Token; #[cfg(target_arch = "wasm32")]
-#[cfg(feature = "transfer")]
-#[deprecated(since = "0.6.14", note = "use target_features::x4::linear_to_srgb_slice_wasm128 for the same results")]
-    fn tf_linear_to_srgb_slice_wasm128(values: &mut [f32]));
 entry!(x4, wasm128, archmage::Wasm128Token; #[cfg(target_arch = "wasm32")]
 #[cfg(feature = "transfer")]
     fn bt709_to_linear_wasm128(values: [f32; 4]) -> [f32; 4]);

@@ -21,9 +21,6 @@ const fn decode_f32<const N: usize>(bytes: &[u8]) -> [f32; N] {
 // LinearTable8: sRGB u8 → linear f32 (256 entries, 1 KB)
 static LINEAR_TABLE_8: [f32; 256] = decode_f32(include_bytes!("data/linear_table_8.bin"));
 
-// EncodeTable12: linear → sRGB f32 (4096 entries, 16 KB)
-static ENCODE_TABLE_12: [f32; 4096] = decode_f32(include_bytes!("data/encode_table_12.bin"));
-
 // LinearToSrgbU8: linear (12-bit index) → sRGB u8 (4096 entries, 4 KB)
 static LINEAR_TO_SRGB_U8: [u8; 4096] = *include_bytes!("data/linear_to_srgb_u8.bin");
 
@@ -31,12 +28,6 @@ static LINEAR_TO_SRGB_U8: [u8; 4096] = *include_bytes!("data/linear_to_srgb_u8.b
 #[inline]
 pub(crate) fn linear_table_8() -> &'static [f32; 256] {
     &LINEAR_TABLE_8
-}
-
-/// Linear → sRGB f32 lookup table (4096 entries, 12-bit resolution).
-#[inline]
-pub(crate) fn encode_table_12() -> &'static [f32; 4096] {
-    &ENCODE_TABLE_12
 }
 
 /// Linear (12-bit index) → sRGB u8 lookup table (4096 entries).
