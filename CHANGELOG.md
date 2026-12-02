@@ -1,178 +1,105 @@
 # Changelog
 
-## [Unreleased]
+## [Unreleased] · 0.6.13
 
-Prepared package version: **0.6.13**. Publication awaits README approval and release gates.
+This release improves near-black PQ conversion and makes slice results
+independent of where a sample lands in a SIMD block. It adds four
+alpha-preserving RGBA slice functions. Existing callers of
+`linear_srgb::default` and `linear_srgb::precise` can keep their imports.
+If you compare output bits or hashes, review the numerical changes below.
 
-### QUEUED BREAKING CHANGES
+### Deprecations and migration
 
-- **0.7.0:** Remove `pub mod tokens` (including `tokens::{x4, x8, x16}` and public `archmage::*Token` re-exports). Migrate `tokens::{x4, x8}` to `target_features::{x4, x8}` inside matching CPU-feature functions (`ce451a6b`).
-- **0.7.0:** Remove `pub mod tf`; import transfer functions and slice operations from `linear_srgb::default` or `linear_srgb::precise`.
-- **0.7.0:** Remove Cargo features `unsafe_simd` (no-op since 0.6.2) and `alt` (along with `#[doc(hidden)] pub mod alt`), and make `#[doc(hidden)] pub mod u16_lut` crate-private.
-- **0.7.0:** Remove `gamma_to_linear_premultiply_rgba_slice` and `unpremultiply_linear_to_gamma_rgba_slice` (deprecated since 0.6.4).
+Legacy APIs remain available in 0.6.13. Their removal is planned for the
+next breaking release.
 
-### Added
-
-- Versioned `examples/downstream_codegen.rs`, `benches/downstream_exercised.rs`, `benchmarks/codegen_and_ablation_2026-11-21.md`, and `just asm-{v3,v4,neon,wasm128,wasm128-relaxed,all}` / `just bench-rail-ablation` recipes to audit 5-tier SIMD assembly, static latency, const-generic rail ablation, and L1/L2/DRAM throughput across all downstream-exercised entry points.
-- Full-range ST 2084 encode and decode slice functions (`pq_to_linear_precise_slice` and `linear_to_pq_precise_slice`) with f64 intermediates and exact black and white anchors, exported under `linear_srgb::precise` and `linear_srgb::default` (behind `transfer`).
-
-
-- Versioned cargo-expand captures of SIMD entry points, compatibility adapters, dispatch, kernels and transfer math for x86-64, ARM64 and WASM, with default/all-feature checks and pinned tooling (`03420de5`).
-
-- Independent x86-64, ARM64 and WASM public API snapshots and CI checks; validate exact token-free replacements per target rather than only the host capture (`343df2c5`, `903c9090`).
-
-- `target_features::{x4,x8}` provides direct replacements for the existing token array/slice entry points inside matching CPU-feature functions, without public archmage token or magetypes vector parameters. It preserves the existing kernels and length contracts (`9b2df432`, `0c5c8bde`, `320dcd6b`).
-
-### Changed
-
-- Replace scalar `& 0xFFF` LUT masks with vector `vpand` (`KnownBits` propagation across SIMD extract, `0` bounds checks; `+9%..+12%` on `linear_to_srgb_u8_slice`), vectorize exact `f64x4` alpha quantization in-register via `QuantizeAlphaRgba16` (`linear_to_srgb_u8_rgba_slice`: V3 `364 -> 109`, V4 `654 -> 239`, WASM128 `728 -> 131`, `+23%..+26%` throughput), inline `unpremultiply_u8_rgba_chunk_x16` (`0` `panic_bounds_check`s, WASM128 `812 -> 184`, `+13%..+16%` throughput), and bound all cold tail remainders with `rem & (N - 1)` (`0` `slice_index_fail` / `len_mismatch_fail` landing pads).
-- Specialize transfer vector & slice kernels via const-generic rail flags (`RAILS: bool` / `src/kernels/float.rs::cfg`) across `sRGB`, `Extended sRGB`, `BT.709`, `HLG`, `PQ`, and custom `Gamma` (`0` bit differences on public railed paths); ablate the proven-dead post-division `.min(1.0)` across all `2^32` `f32` values (`0` bit differences) and specialize `u16` decode on `SRGB_UNIT_NONNEG`; blend PQ coefficients per Horner step (`8` FMAs vs `16`, `0` bit differences); make `linear_to_hlg` 100% branchless and tighten `BT709_{DECODE,ENCODE}_FAST` / `HLG_{EXP,LOG}_FAST`; lower every scalar and vector `sqrt` to a single hardware intrinsic (`vsqrtss`, `fsqrt`, `f32.sqrt`) in both `std` and `no_std`; set `MATH_PORTABILITY` + native-width `x4`/`x8` slice delegation + cold tail outlining to shrink linked WASM SIMD binaries by `-64%..-65%` (`-97%..-99%` per-function on `bt709`/`gamma`/`hlg`); and dispatch AVX-512 slice entry points on `X64V4Token` (`v4`) instead of `X64V4xToken` (`v4x`).
-- Depend on published crates.io `archmage` 0.9.32, `magetypes` 0.9.32, and `magemath` 0.1.0 (forwarding `std` to `magemath/std`), and tighten HLG SIMD `exp2`/`log2` `const` profiles (`HLG_EXP` / `HLG_LOG`) to elide dead subnormal pre-scaling and output clamping on normal lanes while preserving exact rail fallbacks.
-
-- Use `attune` for direct feature contexts and ordinary inlined functions for scalar helpers. Centralize the existing fusion choice across vector arithmetic, scalar evaluation and u16 tails without changing its numerical policy (`0a90c800`, `2bd394bd`).
-
-- Make CPU-feature entry points canonical, retain token APIs as compatibility adapters, and share private width-generic kernels and slice-tail handling. Preserve public signatures and numerical policies; refresh the eight assembly snapshot pairs approved for this refactor (`d79656ce`).
-
-### Deprecated
-
-- Cargo features `unsafe_simd` and `alt` emit feature-specific warnings when
-  enabled. The `default` and `precise` APIs remain available under
-  `deny(deprecated)` with either feature. The features and `alt` module will
-  be removed in 0.7.0, and `u16_lut` will become private.
-- `pub mod tf`: use `linear_srgb::default` or `linear_srgb::precise` instead (queued for removal in 0.7.0).
-- `pub mod tokens`, `tokens::x4`, `tokens::x8`, and `archmage::*Token` re-exports (`since = "0.6.13"`): use the same function in `target_features`, omitting its token argument inside a matching CPU-feature function, and import tokens directly from `archmage`. Existing signatures remain available (`9b2df432`).
-- `tokens::x16` is deprecated in 0.6.13 and will be removed in 0.7.0.
-  Its existing functions remain callable for the 0.6 series. Wide
-  dispatch remains internal (`0c5c8bde`, `320dcd6b`).
+- **`tokens`** is deprecated in full, including `x4`, `x8`, `x16`, and
+  the re-exported CPU tokens. In a matching CPU-feature function, switch
+  `tokens::x4` and `tokens::x8` calls to the same names in
+  `target_features::x4` and `target_features::x8` and drop the token argument.
+  Import any tokens still needed by your own dispatch from `archmage`.
+- **`tokens::x16`** has no direct public replacement. Use `default` for
+  dispatched slices. The `avx512` feature stays enabled by default in 0.6.13
+  and continues to select the internal 16-lane kernels on supported CPUs.
+  See the [CPU-feature calling convention](docs/SIMD_TRANSITION.md#calling-convention).
+- **`tf`** calls move to `default`. The reference PQ slices are also in
+  `precise`. Continue enabling `transfer` for BT.709, PQ, and HLG.
+- **Cargo features `unsafe_simd` and `alt`** warn when enabled. Remove
+  `unsafe_simd`, which has been a no-op since 0.6.2, and drop `alt` with
+  its experimental benchmark APIs. The hidden `u16_lut` module will become
+  private. Use the u16 conversion functions in `default`.
+- **Custom-gamma fused RGBA operations** were deprecated in 0.6.4 and are
+  now scheduled for removal. Replace `gamma_to_linear_premultiply_rgba_slice`
+  and `unpremultiply_linear_to_gamma_rgba_slice` with the sRGB fused operations
+  for sRGB data. For custom gamma, perform the gamma conversion and alpha
+  operation separately, with premultiplication and unpremultiplication in
+  linear light.
 
 ### Added
 
-- Archmage PR #168 integration assessment and isolated Magemath portable/backend-dependent compatibility probes; production math, dependency requirements and numerical goldens are unchanged.
+- **Alpha-preserving RGBA slices in `default`.**
+  `srgb_to_linear_extended_rgba_slice` and
+  `linear_to_srgb_extended_rgba_slice` keep negative and above-white RGB.
+  `gamma_to_linear_rgba_slice` and `linear_to_gamma_rgba_slice` apply custom
+  gamma to RGB. All four leave alpha and incomplete trailing pixels untouched.
+- **Reference ST 2084 slices.** With `transfer`, use
+  `precise::pq_to_linear_precise_slice` or `precise::linear_to_pq_precise_slice`.
+  Both are also exported by `default`. They use f64 intermediates, clip
+  inputs to the unit interval, propagate NaNs, and preserve exact black
+  and white endpoints. Linear 1.0 represents 10,000 nits.
+- **`precise-portable`** opts into native-style single-rounding arithmetic
+  on WASM. It can cost throughput when fusion must be emulated. Default
+  WASM uses separate operations on strict SIMD and follows the engine's
+  rounding on relaxed SIMD. See the [precision contracts](docs/precision.md).
 
-- Exact issue #32 chunk/tail witnesses, isolated committed-source reproduction, and complete PR-crate expanded-source review captures with lossless source-part verification. Numerical implementations, accuracy gates and output goldens are unchanged.
+### Numerical fixes
 
-- Frozen pre-PR numerical goldens: per-operation output chunk hashes for Linux x86-64/ARM64, both strict-WASM precision policies and explicit AVX-512 token arrays; complete output bits only for the 256-input u8 decode table (`17159435`).
+- **PQ near black.** SIMD decode uses the reference formula in the dark
+  interval and preserves NaNs. The encode formula covers positive linear
+  values below `1e-7`, where the small rational fit takes over. In the
+  5,242,880-point precision study, the sampled maximum absolute error of
+  PQ slice decode fell from 369.129 to 0.331441 normalized u16 code units.
+  See the [precision measurements](benchmarks/precision_f32_2026-11-05.md).
+- **Consistent slice arithmetic.** Partial vectors follow the same transfer
+  arithmetic as full vectors, including token-taking slice calls. HDR RGBA
+  RGB uses the plain slice kernels. u16 decode tails and RGBA u16 encode
+  share arithmetic with their corresponding plain slice paths. Expect
+  changes in trailing f32 samples, scalar-tier results, and some u16 RGBA
+  samples compared with 0.6.12.
+- **sRGB and HDR boundaries.** Clamped sRGB maps white and above to exactly
+  1.0 across widths. Extended sRGB preserves signed zero and uses the
+  analytic curve outside its fitted range. HLG encode and BT.709 decode
+  avoid downward steps at their branch junctions.
+- **Rounding.** Float LUT interpolation uses a fused expression starting
+  from the lower endpoint to preserve precision near black. RGBA alpha
+  quantization widens before scaling to avoid double rounding. The optional
+  `iec` module uses the published 0.0031308 encode cutoff and inclusive
+  junction comparisons, maps NaNs to zero, and canonicalizes negative zero.
+  See the [rounding and edge behavior](docs/precision.md#row-and-tier-fixes).
 
-### Fixed
+### Performance, build, and verification
 
-- Compile the deprecated `alt` feature without `std` using the existing `num-traits` power functions (`3612caee`).
-
-- Guard PQ SIMD dark intervals before the rational fits, use the reference toe for encoding and decoding, and propagate NaNs.
-- Align clamped sRGB endpoints, preserve signed zero in extended sRGB, and fall back to the analytic curve outside the fitted range.
-- Share Magemath profiles between transfer and pure-gamma kernels, including scalar tails.
-- Align scalar and slice transfer rails and HDR FMA policy, use the fitted PQ encode toe from 1e-7, and keep float RGBA sRGB transforms in vector registers.
-
-
-- Default WASM scalar HDR entry points and u16 slice tails use the same relaxed evaluation as vector blocks, preserving dispatch and row-split parity. Native and `precise-portable` evaluation are unchanged (`e24d12ee`).
-
-- Keep scalar/vector midp math copies crate-private, preserving the native/WASM rounding contracts without new magetypes API or a git dependency pin (`cd3f98a3`).
-
-- x8/x16 sRGB array hooks return exactly 1.0 at and above the clamped white endpoint, matching x4 and the scalar/slice kernels (`ce451a6b`).
-
-
-- Float LUT interpolation uses a single fused lower-endpoint expression, preserving near-black inputs without cancellation and using the same operations on every target.
-
-- RGBA alpha quantization widens before scaling, avoiding double rounding at
-  u8/u16 half-code boundaries (`6bfdbf02`). The optional `iec` module uses
-  the published 0.0031308 encode cutoff and inclusive junction comparisons.
-  Its scalar encode and decode map NaN to zero and canonicalize negative zero.
-
-- Direct token slice hooks run partial vectors through the same kernel as full vectors; AVX-512 PQ hooks share the near-black correction with the generic PQ kernel (`40c00ab4`).
-
-- u16 decode tails and RGBA u16 encode use the same RGB arithmetic at every row length; HDR RGBA slices share the plain slice kernels, including the near-black PQ correction (`01b92fa0`).
-
-- `linear_to_srgb_u16_slice` gives the same codes at every tier and row length: its tail and scalar tier ran the higher-precision scalar function, while its vector body runs in f32.
-- Every native tier gives the same bits for the plain slices: V3, V4x, NEON and the scalar tier, on x86-64 and aarch64, and WASM under `+relaxed-simd` on a fusing engine. The scalar tiers run the kernels' own operations per sample with fused math (`src/lanes.rs`), and gamma/near-black PQ use crate-private copies of the midp approximation with explicit fused rounding. Scalar tier output changes by small amounts. `tests/tier_parity.rs`.
-- `linear_to_hlg` no longer steps down at `1/12`, nor `bt709_to_linear` at its threshold.
-- New feature `precise-portable`: the same bits on strict WASM and engines that round relaxed madd twice, up to about 18x slower there. No effect on native targets.
-- The plain slices use `#[attune]` and require archmage/magetypes 0.9.31-beta.2 or later, with a `v4x` tier in place of `v4` behind the `avx512` feature. Their scalar tiers run the scalar functions per sample, so non-AVX2 x86-64 can be slower. Lanes below the PQ floors run a vectorized exact formula, which costs about 25% over 0.9.30-era PQ kernels on near-black rows.
-- PQ vector kernels run the exact formula in the lanes below the polynomial floor, as the scalar functions do. On the 5,242,880-point uniform/dark grid, the maximum absolute PQ decode error falls from 369.129 to 0.331441 normalized `u16`-code units; the earlier 79-code note understated the sampled release error. The inverse-EOTF floor moved from 1e-4 to 1e-7, so `linear_to_pq` output in that range changes slightly: the polynomial is within 7.4e-6 relative down to 1e-7.
-- Slice functions run their tail through the vector kernel instead of the scalar functions, so a value converts to the same bits wherever it sits in a slice (1ce79069). Tail values change: the scalar math differs from the vector kernels by 1 ULP, and by more on the `gamma` slices. The `u8` and `u16` output slices are unchanged.
-- Admit archmage/magetypes 0.9.31-beta.2 for crates that use `#[attune]`; 276 tests pass with `--all-features` on that version. Replace the cap with the stable floor before publishing.
-- Admit archmage/magetypes 0.9.31-beta.1 with token-explicit constructor aliases and private generic 16-lane dispatch helpers (`88fa6a42`). Strict default library lint and 109 default / 165 all-feature library tests pass. Assembly snapshot drift remains tracked in issue 28; its expectations are unchanged.
-
-- `clippy::chunks_exact_to_as_chunks` at 27 sites in `src/simd.rs` — every one is
-  a scalar tail loop after a SIMD body (`remainder.chunks_exact_mut(4)` and
-  friends), now `as_chunks_mut::<4>().0.iter_mut()` / `as_chunks::<4>().0.iter()`.
-  Newer clippy errors on these under `-D warnings`, which is why the `Lint` job
-  has been failing since before the dependency work (runs 33066008894 and
-  33275471520 fail identically). `src/simd.rs` contains no `target_arch` cfgs —
-  it is one arch-generic magetypes source — and the rewritten loops are scalar,
-  so this is verifiable on any host. **Pixel output unchanged:** 2,446 cases /
-  3,387,989 bytes, SHA-256
-  `2d63258b3176b01eaef9dc4f16ca05ad89246275288df3e28ae88ebd89efaa7a` before and
-  after, over a length grid chosen to straddle SIMD block boundaries — i.e.
-  exactly the lengths that exercise these remainder loops.
-
-### Changed
-
-- Upgrade `archmage` and `magetypes` to `0.9.33`.
-- Dependency requirements written out in full instead of truncated to two
-  components, at the versions already locked and tested: `num-traits` 0.2 →
-  0.2.19, `bytemuck` 1.21 → 1.25.2. `zenutils-apidoc` 0.1.0 → 0.1.1 in the
-  workspace-excluded apidoc runner. `archmage`, `magetypes` and `zenbench`
-  requirements are deliberately untouched.
-- `tango/` regression-benchmark package: `tango-bench` 0.7.2 → 0.8.0 and its
-  baseline pin `linear-srgb` `=0.6.11` → `=0.6.12` (the current release).
-  `tango_main!()` is a deprecated no-op in 0.8, so it and its import were
-  dropped — the bench now builds warning-free.
-- **Library build is unaffected.** A package-by-package lock diff shows the only
-  movement is `clap` 4.6.4 → 4.6.6 and `syn` 3.0.3 → 3.0.4, and `cargo tree -i`
-  confirms both reach the tree only through the `zenbench` dev-dependency; the
-  library itself still compiles against `syn` 2.0.119 via `archmage-macros`,
-  with `num-traits` 0.2.19 / `bytemuck` 1.25.2 / `archmage` 0.9.28 /
-  `magetypes` 0.9.28 unchanged on both sides. Pixel output re-hashed anyway over
-  a length x value grid across every slice entry point plus exhaustive u8/u16
-  sweeps — 2,446 cases, 3,387,989 bytes, SHA-256
-  `2d63258b3176b01eaef9dc4f16ca05ad89246275288df3e28ae88ebd89efaa7a`, identical
-  either side. Test suite unchanged at 5 suites / 257 passed / 0 failed.
-
-### Added
-
-- `default::srgb_to_linear_extended_rgba_slice` / `default::linear_to_srgb_extended_rgba_slice` — alpha-preserving RGBA forms of the extended-range (unclamped, sign-preserving) slice conversions, for interleaved RGBA f32 from wide-gamut / scRGB decodes. Same x16 rites and `[v4, v3, neon, wasm128, scalar]` dispatch as the plain `_extended_slice` pair; R/G/B are bit-identical to the plain slice, alpha is untouched. The plain `*_extended_slice` docs now warn that they transform alpha too. Also corrects the `lib.rs` "No SIMD extended-range variants exist yet" paragraph, which was stale. (#12)
-- `default::gamma_to_linear_rgba_slice` / `default::linear_to_gamma_rgba_slice` — alpha-preserving RGBA forms of the custom-gamma slice conversions (straight alpha, no premultiply), closing the gap with the sRGB / BT.709 / PQ / HLG families which all had `_rgba_slice` counterparts. Same clamp + `pow_midp` body and `[v4, v3, neon, wasm128, scalar]` dispatch as the plain `gamma_to_linear_slice` pair; R/G/B are bit-identical to the plain slice, alpha is untouched (and not clamped). The plain `gamma_to_linear_slice` / `linear_to_gamma_slice` docs now warn that they transform alpha too. (#11)
-
-- Versioned public-API surface snapshot at `docs/public-api/linear-srgb.txt`, regenerated on every `cargo test` by `tests/public_api_doc.rs` (`ZEN_API_DOC=check` verifies in CI, `=off` skips); `justfile` recipes `fmt` / `api-doc` / `api-doc-check`. Replaces the manual `api-snapshots/{default,all}-features.txt` diff gate in `api-surface.yml` with the same strictness (item counts carried over exactly: 173 default / 250 all-features) plus local auto-regen — intentional API changes now land the snapshot in the same commit as the code. The `semver-checks` job is unchanged. Dev-only — not part of the published package.
-
-### Changed
-
-- **Docs: README overhauled to the zen-family convention** — standardized badge row (flat-square, no `branch=`, MSRV/license/codecov order, `#license` anchor), `## Quick start` restructure, `docs/iec.md` link made absolute, a skip-wrapped `## Benchmarks` section, and the canonical crosslink footer (placed last, stale crate refs dropped). Split the crates.io README into a generated `README.crates.md` (`readme = "README.crates.md"` in `Cargo.toml`; CI badge only, heavy sections stripped) and added `benchmarks/README.md` documenting the bench methodology and reproduction.
-
-- **Packaging: exclude `asm-snapshots/`, `api-snapshots/`, `scripts/`, `benchmarks/`, `docs/`, `tests/`, `benches/`, `perf.md`, `.gitignore` from published crate.** Reduces package from ~1.1 MB to 579 KiB (126 KiB compressed). `src/data/*.bin` lookup tables remain included (load-bearing `include_bytes!`). Removed `perf.md` from git (historical scratch, superseded by README).
-
-- **Benchmarks: added `s2l_scalar_fast` / `l2s_scalar_fast` arms** to the
-  `dispatch_overhead` group measuring the C0-continuous fast-poly scalar
-  (`default::srgb_to_linear` / `linear_to_srgb`) per element. Used to falsify
-  the proposed small-slice SIMD/scalar crossover fix on Neoverse-N1: the only
-  correctness-safe scalar (the f64-intermediate rational poly) is slower than
-  the SIMD slice at every size except N=8 (a sub-noise 0.6–1.6 ns gap), and
-  LLVM already hoists the coefficient splats out of the chunk loop, so neither
-  candidate fix produces a measurable win. No `src/` change. Full data:
-  `benchmarks/arm_neoverse_n1_baseline_2026-05-31.md` §6.
-
-### Fixed
-
-- docs(readme): state f32 linear normalization range `[0, 1]` + u8 encoder
-  rounding/round-trip exactness — found by insulated-developer test. The
-  README documented the u16 encode precision but left the f32 linear range
-  implied and the u8 encode behavior unstated; now the Type-conversions
-  section notes the `[0.0, 1.0]` normalization (u8/u16 LUT decode + f32
-  single-value API) and the u8 encode (rounds to nearest, `u8 → linear → u8`
-  exact within ±1 level, unlike the bit-exact `linear_to_srgb_u16` path).
-
-- **Slice tail used a different transfer curve than the SIMD body.** The
-  remainder loops in `srgb_to_linear_slice` / `linear_to_srgb_slice` (and
-  their RGBA variants) converted the trailing up-to-15 elements of any
-  slice whose length isn't a multiple of 16 with the `powf`-based IEC
-  curve (`scalar::srgb_to_linear` / `linear_to_srgb`), while the SIMD
-  chunk loop used the C0-continuous rational polynomial. Different
-  transfer function, different piecewise threshold — a cross-path pixel
-  divergence on unaligned slices. The tail now calls
-  `scalar::srgb_to_linear_fast` / `scalar::linear_to_srgb_fast` (the same
-  polynomial), so the whole slice is on one curve. Also a measured
-  2.3–2.7× speedup on the tail on Neoverse-N1 (e.g. a 15-element slice:
-  188.8 → 69.5 ns/call); aligned-size throughput is unchanged. Benchmark
-  provenance: `benchmarks/arm_neoverse_n1_baseline_2026-05-31.md`.
+- **SIMD kernels.** Shared kernels handle x4, x8, and internal x16 paths.
+  Other changes keep float RGBA in registers, simplify integer LUT and
+  alpha quantization, reduce work in PQ polynomial evaluation, and outline
+  partial tails. AVX-512 slice dispatch uses the V4 tier.
+- **Measured trade-offs.** On the Ryzen 9 7900X benchmark candidate,
+  large-buffer sRGB RGBA decode rose from 4.25 to 14.9 GiB/s and PQ decode
+  from 11.2 to 12.8 GiB/s. Plain sRGB was roughly flat. HLG encode fell from
+  14.0 to 12.2 GiB/s, BT.709 decode from 9.08 to 8.40 GiB/s, and BT.709 encode
+  from 10.7 to 9.36 GiB/s. See the [benchmark and codegen report](benchmarks/codegen_and_ablation_2026-11-21.md)
+  for the tested revision, full results, and strict and relaxed WASM sizes.
+- **Build requirements.** `archmage` and `magetypes` now require 0.9.33 or a
+  compatible newer version, and shared transcendental code uses `magemath`
+  0.1.0. Projects pinning older Archmage or Magetypes versions may need to
+  update those pins together. `bytemuck` is a dev dependency. The deprecated
+  `alt` feature also builds in `no_std`.
+- **Verification and packaging.** Per-target API inventories and expanded
+  sources cover x86-64, ARM64, and WASM. Frozen numerical fixtures record
+  pre-change results for comparison, including both strict WASM rounding
+  policies. Benchmarks, test fixtures, and generated review material stay
+  in the source repository. See the [API inventories](docs/public-api/README.md)
+  and [numerical fixtures](goldens/README.md).
 
 ## [0.6.12] - 2026-04-25
 
@@ -383,16 +310,11 @@ No public API changes.
 - Three new tests verifying binary blobs match runtime-computed tables
   bit-for-bit.
 
-## Upcoming breaking changes
+### Historical AVX-512 plan
 
-- **`avx512` will be removed from default features in a future 0.x release.**
-  The AVX-512 code paths (16-wide f32, `tokens::x16`, `X64V4Token` dispatch)
-  add ~175ms to cold compile time. Most consumers don't benefit — the AVX2
-  (8-wide) path is already fast and available on far more hardware. If you use
-  `tokens::x16` or rely on AVX-512 dispatch, add `features = ["avx512"]`
-  explicitly to avoid breakage when the default changes. The `incant!` dispatch
-  in slice functions automatically falls through to the AVX2 tier when AVX-512
-  is not compiled in, so most users won't notice any difference.
+This release proposed making AVX-512 opt-in and measured about 175 ms of
+additional cold build time with it enabled. See the 0.6.13 upgrade notes for
+the current default and the public token API plan.
 
 ## 0.6.5
 

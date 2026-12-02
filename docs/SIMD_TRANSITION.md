@@ -14,8 +14,8 @@ new: target_features::x8::srgb_to_linear_v3(values)
 The caller still needs matching target features. A runtime check alone does not establish a native compiler context; use a feature function or an archmage entry point. Native E0133 is a context diagnostic, not an instruction to insert an unsafe block. WASM validates SIMD when loading the module and permits ordinary safe calls. See [the API's calling-context example and complete feature sets](../src/target_features/mod.rs).
 
 The 0.6.13 compatibility release keeps legacy signatures callable and
-deprecated. Version 0.7.0 will remove `tokens`, including the public x16
-entry points and token re-exports. The x16 numerical kernels remain internal
+deprecated. The next breaking release will remove `tokens`, including the
+public x16 entry points and token re-exports. The x16 numerical kernels remain internal
 to dispatched conversions. Arrays can cross the ABI in memory, so inspect
 assembly and measure call overhead when composing kernels.
 
@@ -50,7 +50,7 @@ Additional local refs: `abandoned/pulp-rewrite` (`414e59ab`, five unique commits
 - [#28](https://github.com/imazen/linear-srgb/issues/28): historical assembly drift. Both ASM jobs now pass on [main `1340e864`](https://github.com/imazen/linear-srgb/actions/runs/41986870385) and [PR #30](https://github.com/imazen/linear-srgb/actions/runs/41985914165). Current green checks do not establish the old failure's cause or justify changing expectations.
 - Closed #25/#7 represent explicit scope decisions described above. The remaining 13 closed issues are historical completed/resolved work (#1, #2, #3, #4, #9, #10, #11, #12, #18, #20, #22, #23, #24); their closed state is not a fresh verification of every historical claim. Query `gh issue list --state all` when revisiting one.
 - The no-op `unsafe_simd` feature is deprecated in 0.6.13 and will be
-  removed in 0.7.0.
+  removed in the next breaking release.
 - After API review, migrate consumers such as zenresize/zenjpeg only in separately authorized changes. Confirm each resolved dependency includes PR #30 before replacing calls; preserve per-tier numerical behavior and row/stride contracts. An old published version does not have `target_features`.
 - Release still needs README/API review, normal release validation and explicit publication approval. This work did not publish, delete branches or weaken tests.
 

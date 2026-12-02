@@ -34,8 +34,10 @@ normalized PQ values to linear light, where 1.0 represents 10,000 nits. The
 `precise-portable` feature requests the native fused rounding policy on WASM.
 
 Version 0.6.13 deprecates `tokens`, `tf`, and the legacy compatibility
-features ahead of removal in 0.7.0. CPU-feature callers can migrate x4 and x8
-calls to `target_features`. The public `tokens::x16` API ends in 0.7.0.
+features ahead of removal in the next breaking release. CPU-feature callers
+can migrate x4 and x8 calls to `target_features`. The public `tokens::x16`
+API has no direct replacement. Dispatched slices still use AVX-512 on
+supported CPUs.
 
 - [Default conversions](https://docs.rs/linear-srgb/latest/linear_srgb/default/)
 - [Higher-precision conversions](https://docs.rs/linear-srgb/latest/linear_srgb/precise/)
