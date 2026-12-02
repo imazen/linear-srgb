@@ -83,6 +83,88 @@ pub(crate) mod simd {
     fn srgb_to_linear_slice_tier_scalar_t(_token: ScalarToken, values: &mut [f32]) {
         crate::target_features::x16::srgb_to_linear_slice_scalar(values);
     }
+    #[target_feature(
+        enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
+    )]
+    #[inline(never)]
+    #[cold]
+    fn __attune_srgb_rgba_tail_v4<const DECODE: bool>(
+        token: ::archmage::X64V4Token,
+        remainder: &mut [f32],
+    ) {
+        #[allow(non_camel_case_types, dead_code)]
+        type f32x16 = ::magetypes::simd::generic::f32x16<::archmage::X64V4Token>;
+        let n = remainder.len() & 12;
+        let remainder = &mut remainder[..n];
+        let original = f32x16::load_padded_t(token, remainder, 0.0);
+        let converted = if DECODE {
+            srgb_to_linear_vector(token, original)
+        } else {
+            linear_to_srgb_vector(token, original)
+        };
+        converted.with_rgba_alpha(original).store_prefix(remainder);
+    }
+    #[cold]
+    #[inline(always)]
+    #[allow(clippy::inline_always)]
+    fn srgb_rgba_tail_v4_t<const DECODE: bool>(
+        token: ::archmage::X64V4Token,
+        remainder: &mut [f32],
+    ) {
+        unsafe { __attune_srgb_rgba_tail_v4::<DECODE>(token, remainder) }
+    }
+    #[target_feature(
+        enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
+    )]
+    #[inline(never)]
+    #[cold]
+    fn __attune_srgb_rgba_tail_v3<const DECODE: bool>(
+        token: ::archmage::X64V3Token,
+        remainder: &mut [f32],
+    ) {
+        #[allow(non_camel_case_types, dead_code)]
+        type f32x16 = ::magetypes::simd::generic::f32x16<::archmage::X64V3Token>;
+        let n = remainder.len() & 12;
+        let remainder = &mut remainder[..n];
+        let original = f32x16::load_padded_t(token, remainder, 0.0);
+        let converted = if DECODE {
+            srgb_to_linear_vector(token, original)
+        } else {
+            linear_to_srgb_vector(token, original)
+        };
+        converted.with_rgba_alpha(original).store_prefix(remainder);
+    }
+    #[cold]
+    #[inline(always)]
+    #[allow(clippy::inline_always)]
+    fn srgb_rgba_tail_v3_t<const DECODE: bool>(
+        token: ::archmage::X64V3Token,
+        remainder: &mut [f32],
+    ) {
+        unsafe { __attune_srgb_rgba_tail_v3::<DECODE>(token, remainder) }
+    }
+    #[inline(always)]
+    fn finish_srgb_rgba_tail<T: archmage::IntoConcreteToken, const DECODE: bool>(
+        token: T,
+        remainder: &mut [f32],
+    ) {
+        if let Some(v3) = token.as_x64v3() {
+            srgb_rgba_tail_v3_t::<DECODE>(v3, remainder);
+            return;
+        }
+        if let Some(v4) = token.as_x64v4() {
+            srgb_rgba_tail_v4_t::<DECODE>(v4, remainder);
+            return;
+        }
+        {
+            ::core::panicking::panic_fmt(
+                format_args!(
+                    "internal error: entered unreachable code: {0}",
+                    format_args!("the clamped RGBA tail requires the x86 V3 or V4 tier"),
+                ),
+            );
+        };
+    }
     #[doc(hidden)]
     #[target_feature(
         enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
@@ -103,34 +185,18 @@ pub(crate) mod simd {
             }
             return;
         }
-        fn tail<T: magetypes::simd::backends::F32x16Backend>(
-            token: T,
-            chunk: &mut [f32; 16],
-        ) {
-            let original = magetypes::simd::generic::f32x16::load_t(token, chunk);
-            crate::kernels::float::x16::srgb_to_linear_vector(token, original)
-                .with_rgba_alpha(original)
-                .store(chunk);
-        }
         {
-            let (chunks, remainder) = (values).as_chunks_mut::<16>();
+            let (chunks, remainder) = values.as_chunks_mut::<16>();
             for chunk in chunks {
-                {
-                    let original = f32x16::load_t(_token, chunk);
-                    crate::kernels::float::x16::srgb_to_linear_vector(_token, original)
-                        .with_rgba_alpha(original)
-                        .store(chunk);
-                }
+                let original = f32x16::load_t(_token, chunk);
+                srgb_to_linear_vector(_token, original)
+                    .with_rgba_alpha(original)
+                    .store(chunk);
             }
-            let remainder = remainder.as_chunks_mut::<4>().0.as_flattened_mut();
-            if !remainder.is_empty() {
-                crate::kernels::finish_rgba_tail_cold(
-                    remainder,
-                    _token,
-                    tail::<archmage::X64V4Token>,
-                );
+            if remainder.len() >= 4 {
+                finish_srgb_rgba_tail::<_, true>(_token, remainder);
             }
-        };
+        }
     }
     #[inline(always)]
     fn srgb_to_linear_rgba_slice_tier_v4(
@@ -160,34 +226,18 @@ pub(crate) mod simd {
             }
             return;
         }
-        fn tail<T: magetypes::simd::backends::F32x16Backend>(
-            token: T,
-            chunk: &mut [f32; 16],
-        ) {
-            let original = magetypes::simd::generic::f32x16::load_t(token, chunk);
-            crate::kernels::float::x16::srgb_to_linear_vector(token, original)
-                .with_rgba_alpha(original)
-                .store(chunk);
-        }
         {
-            let (chunks, remainder) = (values).as_chunks_mut::<16>();
+            let (chunks, remainder) = values.as_chunks_mut::<16>();
             for chunk in chunks {
-                {
-                    let original = f32x16::load_t(_token, chunk);
-                    crate::kernels::float::x16::srgb_to_linear_vector(_token, original)
-                        .with_rgba_alpha(original)
-                        .store(chunk);
-                }
+                let original = f32x16::load_t(_token, chunk);
+                srgb_to_linear_vector(_token, original)
+                    .with_rgba_alpha(original)
+                    .store(chunk);
             }
-            let remainder = remainder.as_chunks_mut::<4>().0.as_flattened_mut();
-            if !remainder.is_empty() {
-                crate::kernels::finish_rgba_tail_cold(
-                    remainder,
-                    _token,
-                    tail::<archmage::X64V3Token>,
-                );
+            if remainder.len() >= 4 {
+                finish_srgb_rgba_tail::<_, true>(_token, remainder);
             }
-        };
+        }
     }
     #[inline(always)]
     fn srgb_to_linear_rgba_slice_tier_v3(
@@ -212,34 +262,18 @@ pub(crate) mod simd {
             }
             return;
         }
-        fn tail<T: magetypes::simd::backends::F32x16Backend>(
-            token: T,
-            chunk: &mut [f32; 16],
-        ) {
-            let original = magetypes::simd::generic::f32x16::load_t(token, chunk);
-            crate::kernels::float::x16::srgb_to_linear_vector(token, original)
-                .with_rgba_alpha(original)
-                .store(chunk);
-        }
         {
-            let (chunks, remainder) = (values).as_chunks_mut::<16>();
+            let (chunks, remainder) = values.as_chunks_mut::<16>();
             for chunk in chunks {
-                {
-                    let original = f32x16::load_t(_token, chunk);
-                    crate::kernels::float::x16::srgb_to_linear_vector(_token, original)
-                        .with_rgba_alpha(original)
-                        .store(chunk);
-                }
+                let original = f32x16::load_t(_token, chunk);
+                srgb_to_linear_vector(_token, original)
+                    .with_rgba_alpha(original)
+                    .store(chunk);
             }
-            let remainder = remainder.as_chunks_mut::<4>().0.as_flattened_mut();
-            if !remainder.is_empty() {
-                crate::kernels::finish_rgba_tail_cold(
-                    remainder,
-                    _token,
-                    tail::<archmage::ScalarToken>,
-                );
+            if remainder.len() >= 4 {
+                finish_srgb_rgba_tail::<_, true>(_token, remainder);
             }
-        };
+        }
     }
     /// Convert sRGB f32 values to linear in-place.
     ///
@@ -380,34 +414,18 @@ pub(crate) mod simd {
             }
             return;
         }
-        fn tail<T: magetypes::simd::backends::F32x16Backend>(
-            token: T,
-            chunk: &mut [f32; 16],
-        ) {
-            let original = magetypes::simd::generic::f32x16::load_t(token, chunk);
-            crate::kernels::float::x16::linear_to_srgb_vector(token, original)
-                .with_rgba_alpha(original)
-                .store(chunk);
-        }
         {
-            let (chunks, remainder) = (values).as_chunks_mut::<16>();
+            let (chunks, remainder) = values.as_chunks_mut::<16>();
             for chunk in chunks {
-                {
-                    let original = f32x16::load_t(_token, chunk);
-                    crate::kernels::float::x16::linear_to_srgb_vector(_token, original)
-                        .with_rgba_alpha(original)
-                        .store(chunk);
-                }
+                let original = f32x16::load_t(_token, chunk);
+                linear_to_srgb_vector(_token, original)
+                    .with_rgba_alpha(original)
+                    .store(chunk);
             }
-            let remainder = remainder.as_chunks_mut::<4>().0.as_flattened_mut();
-            if !remainder.is_empty() {
-                crate::kernels::finish_rgba_tail_cold(
-                    remainder,
-                    _token,
-                    tail::<archmage::X64V4Token>,
-                );
+            if remainder.len() >= 4 {
+                finish_srgb_rgba_tail::<_, false>(_token, remainder);
             }
-        };
+        }
     }
     #[inline(always)]
     fn linear_to_srgb_rgba_slice_tier_v4(
@@ -437,34 +455,18 @@ pub(crate) mod simd {
             }
             return;
         }
-        fn tail<T: magetypes::simd::backends::F32x16Backend>(
-            token: T,
-            chunk: &mut [f32; 16],
-        ) {
-            let original = magetypes::simd::generic::f32x16::load_t(token, chunk);
-            crate::kernels::float::x16::linear_to_srgb_vector(token, original)
-                .with_rgba_alpha(original)
-                .store(chunk);
-        }
         {
-            let (chunks, remainder) = (values).as_chunks_mut::<16>();
+            let (chunks, remainder) = values.as_chunks_mut::<16>();
             for chunk in chunks {
-                {
-                    let original = f32x16::load_t(_token, chunk);
-                    crate::kernels::float::x16::linear_to_srgb_vector(_token, original)
-                        .with_rgba_alpha(original)
-                        .store(chunk);
-                }
+                let original = f32x16::load_t(_token, chunk);
+                linear_to_srgb_vector(_token, original)
+                    .with_rgba_alpha(original)
+                    .store(chunk);
             }
-            let remainder = remainder.as_chunks_mut::<4>().0.as_flattened_mut();
-            if !remainder.is_empty() {
-                crate::kernels::finish_rgba_tail_cold(
-                    remainder,
-                    _token,
-                    tail::<archmage::X64V3Token>,
-                );
+            if remainder.len() >= 4 {
+                finish_srgb_rgba_tail::<_, false>(_token, remainder);
             }
-        };
+        }
     }
     #[inline(always)]
     fn linear_to_srgb_rgba_slice_tier_v3(
@@ -489,34 +491,18 @@ pub(crate) mod simd {
             }
             return;
         }
-        fn tail<T: magetypes::simd::backends::F32x16Backend>(
-            token: T,
-            chunk: &mut [f32; 16],
-        ) {
-            let original = magetypes::simd::generic::f32x16::load_t(token, chunk);
-            crate::kernels::float::x16::linear_to_srgb_vector(token, original)
-                .with_rgba_alpha(original)
-                .store(chunk);
-        }
         {
-            let (chunks, remainder) = (values).as_chunks_mut::<16>();
+            let (chunks, remainder) = values.as_chunks_mut::<16>();
             for chunk in chunks {
-                {
-                    let original = f32x16::load_t(_token, chunk);
-                    crate::kernels::float::x16::linear_to_srgb_vector(_token, original)
-                        .with_rgba_alpha(original)
-                        .store(chunk);
-                }
+                let original = f32x16::load_t(_token, chunk);
+                linear_to_srgb_vector(_token, original)
+                    .with_rgba_alpha(original)
+                    .store(chunk);
             }
-            let remainder = remainder.as_chunks_mut::<4>().0.as_flattened_mut();
-            if !remainder.is_empty() {
-                crate::kernels::finish_rgba_tail_cold(
-                    remainder,
-                    _token,
-                    tail::<archmage::ScalarToken>,
-                );
+            if remainder.len() >= 4 {
+                finish_srgb_rgba_tail::<_, false>(_token, remainder);
             }
-        };
+        }
     }
     /// Convert linear f32 values to sRGB in-place.
     ///
