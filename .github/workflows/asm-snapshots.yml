@@ -172,7 +172,7 @@ jobs:
 
       - name: Upload regenerated snapshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asm-${{ matrix.target }}
           path: asm-snapshots/${{ matrix.target }}/
