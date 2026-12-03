@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parent / "fixtures"
-GROUPS = ("scalar.txt", "slices.txt", "rgba.txt", "integers.txt", "tokens.txt")
+GROUPS = ("scalar.txt", "slices.txt", "rgba.txt", "integers.txt", "target_features.txt")
 
 
 def rows(profile):
@@ -14,9 +14,9 @@ def rows(profile):
             if not line or line.startswith("#"):
                 continue
             name, count, *hashes = line.split()
-            if group == "tokens.txt":
+            if group == "target_features.txt":
                 # Only x4 has corresponding public hooks on all three ISAs.
-                if not name.startswith("linear_srgb::tokens::x4/"):
+                if not name.startswith("linear_srgb::target_features::x4/"):
                     continue
                 name = re.sub(r"_(?:v3|neon|wasm128)(?=/|$)", "_tier", name)
             key = group + "/" + name

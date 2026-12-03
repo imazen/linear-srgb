@@ -26,30 +26,30 @@ stub_linear_to_gamma_slice:
 	.cfi_offset b14, -88
 	.cfi_offset b15, -96
 	.cfi_remember_state
+	fmov s1, #1.00000000
 	adrp x8, :got:archmage::tokens::generated::arm::NEON_CACHE
 	ldr x8, [x8, :got_lo12:archmage::tokens::generated::arm::NEON_CACHE]
+	fdiv s0, s1, s0
 	ldrb w8, [x8]
 	cmp w8, #1
-	b.eq .LBB14_15
+	b.eq .LBB17_15
 	cmp w8, #2
-	b.ne .LBB14_14
-.LBB14_2:
-	fmov s1, #1.00000000
-	fdiv s0, s1, s0
-	fmov s1, #4.00000000
+	b.ne .LBB17_14
+.LBB17_2:
 	fcmp s0, #0.0
+	fmov s1, #4.00000000
 	fccmp s0, s1, #2, ge
-	b.hi .LBB14_16
+	b.hi .LBB17_16
 	fcmp s0, #0.0
 	and x8, x1, #0x1ffffffffffffffc
 	lsl x9, x1, #2
 	add x8, x0, x8, lsl #2
 	and x1, x1, #0x3
 	and x9, x9, #0x7ffffffffffffff0
-	b.ne .LBB14_9
-	cbz x9, .LBB14_7
+	b.ne .LBB17_9
+	cbz x9, .LBB17_7
 	fmov v0.4s, #1.00000000
-.LBB14_6:
+.LBB17_6:
 	ldr q1, [x0]
 	subs x9, x9, #16
 	fcmgt v2.4s, v1.4s, #0.0
@@ -58,11 +58,11 @@ stub_linear_to_gamma_slice:
 	and v2.16b, v2.16b, v0.16b
 	orr v1.16b, v2.16b, v1.16b
 	str q1, [x0], #16
-	b.ne .LBB14_6
-.LBB14_7:
-	cbz x1, .LBB14_13
-	adrp x2, linear_srgb::tf::math::gamma_slice_x4_cfg::tail_zero::<archmage::tokens::generated::arm::NeonToken>
-	add x2, x2, :lo12:linear_srgb::tf::math::gamma_slice_x4_cfg::tail_zero::<archmage::tokens::generated::arm::NeonToken>
+	b.ne .LBB17_6
+.LBB17_7:
+	cbz x1, .LBB17_13
+	adrp x2, linear_srgb::tf::math::gamma_tail_zero::<magetypes::simd::generic::generated::f32x4_impl::f32x4<archmage::tokens::generated::arm::NeonToken>, 4>
+	add x2, x2, :lo12:linear_srgb::tf::math::gamma_tail_zero::<magetypes::simd::generic::generated::f32x4_impl::f32x4<archmage::tokens::generated::arm::NeonToken>, 4>
 	mov x0, x8
 	.cfi_def_cfa wsp, 96
 	ldp x20, x19, [sp, #80]
@@ -85,10 +85,10 @@ stub_linear_to_gamma_slice:
 	.cfi_restore b14
 	.cfi_restore b15
 	b linear_srgb::kernels::finish_tail_cold::<archmage::tokens::generated::arm::NeonToken, 4>
-.LBB14_9:
+.LBB17_9:
 	.cfi_restore_state
 	.cfi_remember_state
-	cbz x9, .LBB14_12
+	cbz x9, .LBB17_12
 	fcmp s0, s1
 	mov w10, #8388607
 	movi d24, #0000000000000000
@@ -150,7 +150,7 @@ stub_linear_to_gamma_slice:
 	movk w11, #16177, lsl #16
 	dup v30.4s, w10
 	dup v31.4s, w11
-.LBB14_11:
+.LBB17_11:
 	ldr q8, [x0]
 	mov v13.16b, v17.16b
 	mov v15.16b, v18.16b
@@ -208,10 +208,10 @@ stub_linear_to_gamma_slice:
 	fcmeq v10.4s, v8.4s, v8.4s
 	bit v8.16b, v9.16b, v10.16b
 	str q8, [x0], #16
-	b.ne .LBB14_11
-.LBB14_12:
-	cbnz x1, .LBB14_17
-.LBB14_13:
+	b.ne .LBB17_11
+.LBB17_12:
+	cbnz x1, .LBB17_17
+.LBB17_13:
 	.cfi_def_cfa wsp, 96
 	ldp x20, x19, [sp, #80]
 	ldp x29, x30, [sp, #64]
@@ -233,19 +233,19 @@ stub_linear_to_gamma_slice:
 	.cfi_restore b14
 	.cfi_restore b15
 	ret
-.LBB14_14:
+.LBB17_14:
 	.cfi_restore_state
 	.cfi_remember_state
 	mov x19, x0
-	mov x20, x1
 	fmov s8, s0
+	mov x20, x1
 	bl archmage::tokens::generated::arm::neon_detect
 	fmov s0, s8
 	mov x1, x20
 	mov w8, w0
 	mov x0, x19
-	cbnz w8, .LBB14_2
-.LBB14_15:
+	cbnz w8, .LBB17_2
+.LBB17_15:
 	.cfi_def_cfa wsp, 96
 	ldp x20, x19, [sp, #80]
 	ldp x29, x30, [sp, #64]
@@ -266,8 +266,8 @@ stub_linear_to_gamma_slice:
 	.cfi_restore b13
 	.cfi_restore b14
 	.cfi_restore b15
-	b linear_srgb::simd::linear_to_gamma_slice_tier_scalar_t
-.LBB14_16:
+	b linear_srgb::simd::gamma_to_linear_slice::run_scalar
+.LBB17_16:
 	.cfi_restore_state
 	.cfi_remember_state
 	.cfi_def_cfa wsp, 96
@@ -291,7 +291,7 @@ stub_linear_to_gamma_slice:
 	.cfi_restore b14
 	.cfi_restore b15
 	b linear_srgb::tf::math::gamma_outside_fit_slice
-.LBB14_17:
+.LBB17_17:
 	.cfi_restore_state
 	mov x0, x8
 	.cfi_def_cfa wsp, 96

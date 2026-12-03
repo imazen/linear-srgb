@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep deprecated token APIs downstream of the canonical implementation."""
+"""Verify target_features and private kernels stay free of legacy token surfaces."""
 from pathlib import Path
 import re
 
@@ -13,17 +13,13 @@ def code(path):
     return re.sub(r"//[^\n]*", "", source)
 
 
+assert not (root / "src/tokens").exists(), "Retired src/tokens module must stay absent"
 assert "\nmod kernels;" in (root / "src/lib.rs").read_text()
+assert "\npub(crate) mod tf;" in (root / "src/lib.rs").read_text() or "\nmod tf;" in (root / "src/lib.rs").read_text()
 for directory in ["target_features", "kernels"]:
     for path in (root / "src" / directory).glob("*.rs"):
-        if directory == "target_features" and path.stem in {"compatibility_tests", "dispatch_tests", "fingerprint"}:
+        if directory == "target_features" and path.stem in {"dispatch_tests", "fingerprint"}:
             assert f"#[cfg(test)]\nmod {path.stem};" in (path.parent / "mod.rs").read_text()
             continue
         assert "crate::tokens" not in code(path), f"Legacy dependency in {path}"
-for path in (root / "src/tokens").glob("x*.rs"):
-    source = code(path)
-    assert "crate::target_features::" in source, f"Missing canonical adapter: {path}"
-    assert not re.search(r"\bmagetypes::simd\b|\b(?:kernels|fast_math)\b", source), path
-    assert not re.search(r"\b(?:for|while|const)\b", source), path
-assert "crate::target_features::" in code(root / "src/simd.rs")
-print("Canonical entries/private kernels have no dependency on legacy token APIs")
+print("Canonical target_features and private kernels stay decoupled from legacy token APIs")

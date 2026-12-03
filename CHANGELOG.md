@@ -2,6 +2,71 @@
 
 ## [Unreleased]
 
+## [0.7.1] - Unreleased
+
+Version `0.7.1` stages the breaking 0.7 release (`0.7.0` on crates.io was yanked),
+removes the compatibility surfaces deprecated in `0.6.4`, `0.6.13`, and `0.6.14`,
+and simplifies internal SIMD macros, adapters, and kernels with zero numerical
+drift on retained operations.
+
+### Breaking changes & migrations
+
+- **Removed `tokens` module** (`tokens::{x4, x8, x16}` and re-exported archmage
+  CPU tokens):
+  - Replace `tokens::x4::*` and `tokens::x8::*` calls inside a matching
+    CPU-feature context with `target_features::x4::*` and
+    `target_features::x8::*`, dropping the leading token argument.
+  - Import any CPU tokens still needed for your own dispatch directly from
+    `archmage`.
+  - `tokens::x16` has no public replacement; use `default::*` for dispatched
+    slices (`avx512` remains enabled by default and continues to dispatch
+    internal 16-lane kernels on AVX-512 CPUs).
+- **Removed deprecated `tf` compatibility module:**
+  - Replace `linear_srgb::tf::*` calls with `linear_srgb::default::*` (keep
+    `features = ["transfer"]` enabled for BT.709, PQ, and HLG).
+  - Replace `tf::pq_to_linear_precise_slice` / `tf::linear_to_pq_precise_slice`
+    (and the deprecated `default::*` aliases) with `linear_srgb::precise::*`.
+- **Removed Cargo features `alt` and `unsafe_simd`:**
+  - Delete `unsafe_simd` (a no-op since 0.6.2) and `alt` (experimental
+    benchmark module) from `Cargo.toml`.
+- **Made `u16_lut` private:**
+  - Use the `u16` conversion functions in `linear_srgb::default`.
+- **Removed deprecated `target_features` and `default` aliases:**
+  - Drop the `tf_` prefix on `target_features::{x4,x8}::tf_srgb_to_linear_*`
+    and `tf_linear_to_srgb_*` (use `srgb_to_linear_*` / `linear_to_srgb_*`).
+  - Replace `default::linear_to_srgb_u16_fast`,
+    `default::linear_to_srgb_u16_slice_fast`, and
+    `default::linear_to_srgb_u16_rgba_slice_fast` with
+    `default::linear_to_srgb_u16`, `default::linear_to_srgb_u16_slice`, and
+    `default::linear_to_srgb_u16_rgba_slice` (exact polynomial encoding without
+    the 128 KB lazy sqrt-indexed table, and faster on SIMD slices).
+  - Replace `default::gamma_to_linear_premultiply_rgba_slice` and
+    `default::unpremultiply_linear_to_gamma_rgba_slice` with sRGB fused helpers
+    for sRGB data, or compose custom-gamma conversion with linear-light alpha
+    operations separately.
+- **Removed deprecated `lut` items:**
+  - Replace `lut::SrgbConverter` with `default::*` scalar/slice functions.
+  - Replace fixed-size aliases (`LinearTable8`/`10`/`12`/`16`,
+    `EncodeTable8`/`12`/`16`) with `LinearizationTable<N>` and
+    `EncodingTable<N>` (`N` = `256`, `1024`, `4096`, `65536`).
+  - Removed standalone `lut_interp_linear_float` / `lut_interp_linear_u16`
+    helpers and embedded 12-bit encode table data.
+
+### Architecture, compile time, and codegen
+
+- Replaced width-stamped kernel macros across `kernels/float.rs`, `tf/bt709.rs`,
+  `tf/hlg.rs`, `tf/pq.rs`, `tf/math.rs`, `tf/polynomial.rs`, and `lanes.rs`
+  with a crate-private `SimdF32<const N: usize>` trait and plain generic
+  bodies.
+- Removed generated portable `target_features` shims and redundant per-width
+  kernel wrapper modules; runtime slice dispatch targets each ISA's native
+  width directly (`V4 -> x16`, `V3 -> x8`, `NEON`/`WASM128 -> x4`, `Scalar ->
+  lanes`) without dead cross-width monomorphizations.
+- Deduplicated `scalar::SRGB_U8_TO_LINEAR_LUT` to reuse `const_luts::linear_table_8()`.
+- Verified bit-for-bit output identity on all retained numerical golden rows
+  across `x86_64` (AVX-512 and AVX2-only), Linux `aarch64`, `wasm32-default`,
+  and `wasm32-precise`.
+
 ## [0.6.14] - 2026-12-02
 
 Caller-written scalar sRGB tails now agree bit for bit with the corresponding

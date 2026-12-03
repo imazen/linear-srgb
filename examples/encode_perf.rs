@@ -1,4 +1,3 @@
-#![allow(deprecated)] // Benchmarks internal u16_lut generators directly.
 //! Benchmark encode LUT strategies: uniform vs sqrt vs two-range vs polynomial.
 //!
 //! cargo run --example encode_perf --release --all-features
@@ -93,8 +92,17 @@ fn time_it(name: &str, src: &[f32], f: impl Fn(&[f32]) -> Vec<u16>) {
 fn main() {
     let src = make_linear(N);
 
-    // Build uniform encode LUT (current)
-    let uniform_lut = linear_srgb::u16_lut::generate_encode_lut();
+    // Build uniform encode LUT (65537 entries)
+    let uniform_lut: Box<[u16; 65537]> = (0..65537usize)
+        .map(|i| {
+            let linear = i as f32 / 65536.0;
+            let srgb = linear_srgb::default::linear_to_srgb(linear);
+            (srgb * 65535.0 + 0.5).clamp(0.0, 65535.0) as u16
+        })
+        .collect::<Vec<_>>()
+        .into_boxed_slice()
+        .try_into()
+        .unwrap();
 
     // Build sqrt-indexed LUT (65537 entries)
     let sqrt_n = 65537usize;

@@ -100,7 +100,7 @@ stub_linear_to_srgb_slice:
 	i32.shl
 	i32.add
 	local.get 2
-	i32.const linear_srgb::kernels::float::x4::linear_to_srgb_slice_cfg::tail::<archmage::tokens::generated::wasm::Wasm128Token, 7>
+	i32.const linear_srgb::kernels::float::linear_to_srgb_tail::<magetypes::simd::generic::generated::f32x4_impl::f32x4<archmage::tokens::generated::wasm::Wasm128Token>, 4, 7>
 	call linear_srgb::kernels::finish_tail_cold::<archmage::tokens::generated::wasm::Wasm128Token, 4>
 	end_block
 	end_function

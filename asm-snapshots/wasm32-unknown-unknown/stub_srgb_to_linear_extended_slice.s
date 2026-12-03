@@ -108,7 +108,7 @@ stub_srgb_to_linear_extended_slice:
 	i32.const 16
 	i32.add
 	local.get 2
-	i32.const linear_srgb::kernels::float::x4::srgb_to_linear_extended_slice_cfg::slow::<archmage::tokens::generated::wasm::Wasm128Token>
+	i32.const linear_srgb::kernels::float::srgb_to_linear_extended_tail::<magetypes::simd::generic::generated::f32x4_impl::f32x4<archmage::tokens::generated::wasm::Wasm128Token>, 4, true>
 	call linear_srgb::kernels::slow_chunk_cold::<archmage::tokens::generated::wasm::Wasm128Token, 4>
 	end_block
 	local.get 5
@@ -138,7 +138,7 @@ stub_srgb_to_linear_extended_slice:
 	i32.shl
 	i32.add
 	local.get 3
-	i32.const linear_srgb::kernels::float::x4::srgb_to_linear_extended_slice_cfg::slow::<archmage::tokens::generated::wasm::Wasm128Token>
+	i32.const linear_srgb::kernels::float::srgb_to_linear_extended_tail::<magetypes::simd::generic::generated::f32x4_impl::f32x4<archmage::tokens::generated::wasm::Wasm128Token>, 4, true>
 	call linear_srgb::kernels::finish_tail_cold::<archmage::tokens::generated::wasm::Wasm128Token, 4>
 	end_block
 	local.get 2

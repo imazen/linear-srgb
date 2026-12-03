@@ -9,10 +9,9 @@ use archmage::ScalarToken;
 use magetypes::scalar::F32ScalarBackend;
 
 use crate::rational_poly::{
-    EXT_L2S_MAX, EXT_L2S_P, EXT_L2S_Q, EXT_S2L_MAX, EXT_S2L_P, EXT_S2L_Q, LINEAR_SCALE, S2L_P,
-    S2L_Q, SRGB_THRESHOLD,
+    EXT_L2S_MAX, EXT_L2S_P, EXT_L2S_Q, EXT_S2L_MAX, EXT_S2L_P, EXT_S2L_Q, L2S_P, L2S_Q,
+    LINEAR_SCALE, LINEAR_THRESHOLD, S2L_P, S2L_Q, SRGB_THRESHOLD, TWELVE_92,
 };
-use crate::rational_poly::{L2S_P, L2S_Q, LINEAR_THRESHOLD, TWELVE_92};
 use crate::tf::polynomial::{eval_rational_poly, fast_sqrt_f32, mla_scalar};
 
 #[inline(always)]
@@ -91,27 +90,38 @@ pub(crate) fn gamma_to_linear(v: f32, gamma: f32) -> f32 {
     crate::tf::math::gamma(v, gamma)
 }
 
-pub(crate) fn linear_to_gamma(v: f32, gamma: f32) -> f32 {
-    crate::tf::math::gamma(v, 1.0 / gamma)
-}
-
-// The explicit scalar tiers must retain their proof when evaluating HDR arrays.
 #[cfg(feature = "transfer")]
-macro_rules! scalar_hdr {
-    ($module:ident, $($name:ident => $kernel:ident),+ $(,)?) => {
-        $(
-            #[allow(dead_code)]
-            #[inline(always)]
-            pub(crate) fn $name(v: f32) -> f32 {
-                crate::tf::$module::$kernel(ScalarToken, v)
-            }
-        )+
-    };
+#[inline(always)]
+pub(crate) fn bt709_to_linear(v: f32) -> f32 {
+    crate::tf::bt709::bt709_to_linear_with_token(ScalarToken, v)
 }
 
 #[cfg(feature = "transfer")]
-scalar_hdr!(bt709, bt709_to_linear => bt709_to_linear_with_token, linear_to_bt709 => linear_to_bt709_with_token);
+#[inline(always)]
+pub(crate) fn linear_to_bt709(v: f32) -> f32 {
+    crate::tf::bt709::linear_to_bt709_with_token(ScalarToken, v)
+}
+
 #[cfg(feature = "transfer")]
-scalar_hdr!(pq, pq_to_linear => pq_to_linear_with_token, linear_to_pq => linear_to_pq_with_token);
+#[inline(always)]
+pub(crate) fn pq_to_linear(v: f32) -> f32 {
+    crate::tf::pq::pq_to_linear_with_token(ScalarToken, v)
+}
+
 #[cfg(feature = "transfer")]
-scalar_hdr!(hlg, hlg_to_linear => hlg_to_linear_with_token, linear_to_hlg => linear_to_hlg_with_token);
+#[inline(always)]
+pub(crate) fn linear_to_pq(v: f32) -> f32 {
+    crate::tf::pq::linear_to_pq_with_token(ScalarToken, v)
+}
+
+#[cfg(feature = "transfer")]
+#[inline(always)]
+pub(crate) fn hlg_to_linear(v: f32) -> f32 {
+    crate::tf::hlg::hlg_to_linear_with_token(ScalarToken, v)
+}
+
+#[cfg(feature = "transfer")]
+#[inline(always)]
+pub(crate) fn linear_to_hlg(v: f32) -> f32 {
+    crate::tf::hlg::linear_to_hlg_with_token(ScalarToken, v)
+}

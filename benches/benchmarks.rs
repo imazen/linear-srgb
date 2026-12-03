@@ -1,21 +1,29 @@
-#![allow(deprecated)] // LinearTable16/EncodeTable16 benchmarks kept for comparison
 //! Comprehensive benchmarks for sRGB conversion methods.
 //!
 //! Tests all combinations of input/output types (u8, u16, f32) across implementations.
 
-#[cfg(feature = "alt")]
-use linear_srgb::alt::imageflow;
 use linear_srgb::default;
-use linear_srgb::lut::{
-    EncodeTable12, EncodeTable16, LinearTable8, LinearTable12, LinearTable16, SrgbConverter,
-    lut_interp_linear_float,
-};
+use linear_srgb::lut::{EncodingTable, LinearizationTable};
 use linear_srgb::precise::{linear_to_srgb, srgb_to_linear};
 use std::hint::black_box;
 use zenbench::criterion_compat::*;
 use zenbench::{criterion_group, criterion_main};
 
 const BATCH_SIZE: usize = 10000;
+
+/// Linear interpolation in a precomputed [0, 1] LUT for benchmark comparison.
+#[inline]
+fn lut_interp_linear_float(v: f32, table: &[f32]) -> f32 {
+    let clamped = v.clamp(0.0, 1.0);
+    let max_idx = (table.len() - 1) as f32;
+    let scaled = clamped * max_idx;
+    let idx = scaled as usize;
+    if idx >= table.len() - 1 {
+        return table[table.len() - 1];
+    }
+    let frac = scaled - idx as f32;
+    table[idx] + frac * (table[idx + 1] - table[idx])
+}
 
 // ============================================================================
 // Test Data Generation
@@ -53,10 +61,8 @@ fn bench_srgb_to_linear(c: &mut Criterion) {
     group.throughput(Throughput::Elements(BATCH_SIZE as u64));
 
     // Shared resources
-    let lut8 = LinearTable8::new();
-    let lut16 = LinearTable16::new();
-    #[cfg(feature = "alt")]
-    let imageflow_lut = imageflow::SrgbToLinearLut::new();
+    let lut8 = LinearizationTable::<256>::new();
+    let lut16 = LinearizationTable::<65536>::new();
     let f32_data = create_f32_srgb();
     let u8_data = create_u8_srgb();
     let u16_data = create_u16_srgb();
@@ -82,22 +88,11 @@ fn bench_srgb_to_linear(c: &mut Criterion) {
     });
 
     group.bench_function("f32_f32/lut12_interp", |b| {
-        let table = linear_srgb::lut::LinearTable12::new();
+        let table = LinearizationTable::<4096>::new();
         let mut output = f32_data.clone();
         b.iter(|| {
             for v in output.iter_mut() {
                 *v = lut_interp_linear_float(*v, table.as_slice());
-            }
-            black_box(&output);
-        })
-    });
-
-    #[cfg(feature = "alt")]
-    group.bench_function("f32_f32/imageflow_powf", |b| {
-        let mut output = f32_data.clone();
-        b.iter(|| {
-            for v in output.iter_mut() {
-                *v = imageflow::srgb_to_linear(*v);
             }
             black_box(&output);
         })
@@ -119,17 +114,6 @@ fn bench_srgb_to_linear(c: &mut Criterion) {
         let mut output = vec![0.0f32; BATCH_SIZE];
         b.iter(|| {
             default::srgb_u8_to_linear_slice(black_box(&u8_data), &mut output);
-            black_box(&output);
-        })
-    });
-
-    #[cfg(feature = "alt")]
-    group.bench_function("u8_f32/imageflow_lut8", |b| {
-        let mut output = vec![0.0f32; BATCH_SIZE];
-        b.iter(|| {
-            for (i, o) in u8_data.iter().zip(output.iter_mut()) {
-                *o = imageflow_lut.lookup(*i);
-            }
             black_box(&output);
         })
     });
@@ -188,10 +172,9 @@ fn bench_linear_to_srgb(c: &mut Criterion) {
     group.throughput(Throughput::Elements(BATCH_SIZE as u64));
 
     // Shared resources
-    let encode12 = EncodeTable12::new();
-    let encode16 = EncodeTable16::new();
-    let converter = SrgbConverter::new();
-    let lut8 = LinearTable8::new();
+    let encode12 = EncodingTable::<4096>::new();
+    let encode16 = EncodingTable::<65536>::new();
+    let lut8 = LinearizationTable::<256>::new();
 
     let f32_linear = create_f32_linear();
 
@@ -239,17 +222,6 @@ fn bench_linear_to_srgb(c: &mut Criterion) {
         })
     });
 
-    #[cfg(feature = "alt")]
-    group.bench_function("f32_f32/imageflow_fastpow", |b| {
-        let mut output = f32_linear.clone();
-        b.iter(|| {
-            for v in output.iter_mut() {
-                *v = imageflow::linear_to_srgb(*v);
-            }
-            black_box(&output);
-        })
-    });
-
     // === f32 → u8 ===
 
     group.bench_function("f32_u8/simd_slice", |b| {
@@ -275,36 +247,6 @@ fn bench_linear_to_srgb(c: &mut Criterion) {
         b.iter(|| {
             for (i, o) in linear_from_u8.iter().zip(output.iter_mut()) {
                 *o = (lut_interp_linear_float(*i, encode12.as_slice()) * 255.0 + 0.5) as u8;
-            }
-            black_box(&output);
-        })
-    });
-
-    group.bench_function("f32_u8/converter_lut12", |b| {
-        let mut output = vec![0u8; BATCH_SIZE];
-        b.iter(|| {
-            converter.batch_linear_to_srgb(black_box(&linear_from_u8), &mut output);
-            black_box(&output);
-        })
-    });
-
-    #[cfg(feature = "alt")]
-    group.bench_function("f32_u8/imageflow_fastpow", |b| {
-        let mut output = vec![0u8; BATCH_SIZE];
-        b.iter(|| {
-            for (i, o) in linear_from_u8.iter().zip(output.iter_mut()) {
-                *o = imageflow::linear_to_srgb_u8_fastpow(*i);
-            }
-            black_box(&output);
-        })
-    });
-
-    #[cfg(feature = "alt")]
-    group.bench_function("f32_u8/imageflow_lut16k", |b| {
-        let mut output = vec![0u8; BATCH_SIZE];
-        b.iter(|| {
-            for (i, o) in linear_from_u8.iter().zip(output.iter_mut()) {
-                *o = imageflow::linear_to_srgb_lut(*i);
             }
             black_box(&output);
         })
@@ -351,10 +293,10 @@ fn bench_roundtrip(c: &mut Criterion) {
     let mut group = c.benchmark_group("roundtrip");
     group.throughput(Throughput::Elements(BATCH_SIZE as u64));
 
-    let lut8 = LinearTable8::new();
-    let lut16 = LinearTable16::new();
-    let encode12 = EncodeTable12::new();
-    let encode16 = EncodeTable16::new();
+    let lut8 = LinearizationTable::<256>::new();
+    let lut16 = LinearizationTable::<65536>::new();
+    let encode12 = EncodingTable::<4096>::new();
+    let encode16 = EncodingTable::<65536>::new();
 
     let u8_data = create_u8_srgb();
     let u16_data = create_u16_srgb();
@@ -390,32 +332,6 @@ fn bench_roundtrip(c: &mut Criterion) {
             for (i, o) in u8_data.iter().zip(output.iter_mut()) {
                 let linear = lut8.lookup(*i as usize);
                 *o = (lut_interp_linear_float(linear, encode12.as_slice()) * 255.0 + 0.5) as u8;
-            }
-            black_box(&output);
-        })
-    });
-
-    #[cfg(feature = "alt")]
-    group.bench_function("u8_f32_u8/imageflow_lut_fastpow", |b| {
-        let iflow_lut = imageflow::SrgbToLinearLut::new();
-        let mut output = vec![0u8; BATCH_SIZE];
-        b.iter(|| {
-            for (i, o) in u8_data.iter().zip(output.iter_mut()) {
-                let linear = iflow_lut.lookup(*i);
-                *o = imageflow::linear_to_srgb_u8_fastpow(linear);
-            }
-            black_box(&output);
-        })
-    });
-
-    #[cfg(feature = "alt")]
-    group.bench_function("u8_f32_u8/imageflow_lut_lut16k", |b| {
-        let iflow_lut = imageflow::SrgbToLinearLut::new();
-        let mut output = vec![0u8; BATCH_SIZE];
-        b.iter(|| {
-            for (i, o) in u8_data.iter().zip(output.iter_mut()) {
-                let linear = iflow_lut.lookup(*i);
-                *o = imageflow::linear_to_srgb_lut(linear);
             }
             black_box(&output);
         })
@@ -609,7 +525,7 @@ fn bench_dispatch_overhead(c: &mut Criterion) {
             BenchmarkId::new("s2l_lut12_interp", size),
             &f32_data,
             |b, data| {
-                let lut = LinearTable12::new();
+                let lut = LinearizationTable::<4096>::new();
                 let mut output = data.clone();
                 b.iter(|| {
                     for v in output.iter_mut() {
@@ -624,7 +540,7 @@ fn bench_dispatch_overhead(c: &mut Criterion) {
             BenchmarkId::new("l2s_lut12_interp", size),
             &linear_data,
             |b, data| {
-                let lut = EncodeTable12::new();
+                let lut = EncodingTable::<4096>::new();
                 let mut output = data.clone();
                 b.iter(|| {
                     for v in output.iter_mut() {
@@ -638,7 +554,6 @@ fn bench_dispatch_overhead(c: &mut Criterion) {
         // === u8 input ===
 
         let u8_data: Vec<u8> = (0..size).map(|i| (i * 255 / size) as u8).collect();
-        let converter = SrgbConverter::new();
 
         group.bench_with_input(
             BenchmarkId::new("s2l_u8_lut8_direct", size),
@@ -647,7 +562,7 @@ fn bench_dispatch_overhead(c: &mut Criterion) {
                 let mut output = vec![0.0f32; data.len()];
                 b.iter(|| {
                     for (i, o) in data.iter().zip(output.iter_mut()) {
-                        *o = converter.srgb_u8_to_linear(*i);
+                        *o = default::srgb_u8_to_linear(*i);
                     }
                     black_box(&output);
                 })
@@ -689,7 +604,7 @@ fn bench_dispatch_overhead(c: &mut Criterion) {
                 let mut output = vec![0u8; data.len()];
                 b.iter(|| {
                     for (i, o) in data.iter().zip(output.iter_mut()) {
-                        *o = converter.linear_to_srgb_u8(*i);
+                        *o = default::linear_to_srgb_u8(*i);
                     }
                     black_box(&output);
                 })
@@ -725,8 +640,8 @@ fn bench_dispatch_overhead(c: &mut Criterion) {
         // === u16 input/output ===
 
         let u16_data: Vec<u16> = (0..size).map(|i| (i * 65535 / size) as u16).collect();
-        let lut16 = LinearTable16::new();
-        let encode16 = EncodeTable16::new();
+        let lut16 = LinearizationTable::<65536>::new();
+        let encode16 = EncodingTable::<65536>::new();
 
         group.bench_with_input(
             BenchmarkId::new("s2l_u16_lut16_direct", size),
@@ -880,7 +795,7 @@ fn bench_dispatched_at_tier(c: &mut Criterion, tier: &str) {
     let f32_linear = create_f32_linear();
     let u8_data = create_u8_srgb();
     let u16_data = create_u16_srgb();
-    let lut8 = LinearTable8::new();
+    let lut8 = LinearizationTable::<256>::new();
     let linear_from_u8: Vec<f32> = u8_data.iter().map(|&v| lut8.lookup(v as usize)).collect();
 
     // --- Control: identical work in EVERY tier group ---
@@ -991,22 +906,6 @@ fn bench_dispatched_at_tier(c: &mut Criterion, tier: &str) {
         let mut output = vec![0u16; BATCH_SIZE];
         b.iter(|| {
             default::linear_to_srgb_u16_rgba_slice(black_box(&f32_linear), &mut output);
-            black_box(&output);
-        })
-    });
-
-    group.bench_function("linear_to_srgb_u16_slice_fast", |b| {
-        let mut output = vec![0u16; BATCH_SIZE];
-        b.iter(|| {
-            default::linear_to_srgb_u16_slice_fast(black_box(&f32_linear), &mut output);
-            black_box(&output);
-        })
-    });
-
-    group.bench_function("linear_to_srgb_u16_rgba_slice_fast", |b| {
-        let mut output = vec![0u16; BATCH_SIZE];
-        b.iter(|| {
-            default::linear_to_srgb_u16_rgba_slice_fast(black_box(&f32_linear), &mut output);
             black_box(&output);
         })
     });

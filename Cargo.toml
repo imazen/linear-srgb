@@ -1,6 +1,6 @@
 [package]
 name = "linear-srgb"
-version = "0.6.14"
+version = "0.7.1"
 authors = ["Lilith River"]
 edition = "2024"
 rust-version = "1.89"
@@ -73,25 +73,16 @@ archmage = { version = "0.9.33", features = ["testable_dispatch"] }
 default = ["std", "avx512"]
 # Enable std library (required for runtime SIMD dispatch)
 std = ["num-traits/std", "archmage/std", "magetypes/std", "magemath/std"]
-# AVX-512 support (V4/V4x tiers for incant! dispatch and rites)
+# Enable internal AVX-512 (16-lane) dispatch paths on x86-64
 avx512 = ["archmage/avx512", "magetypes/avx512", "magemath/avx512"]
 # Request single-rounding arithmetic on WASM, matching the native fused policy.
 # Magetypes probes relaxed-SIMD engines for fusion and otherwise fuses in software.
 # This does not enable the relaxed-simd target feature. Native is already fused.
 precise-portable = []
-# Include alternative/experimental implementations for benchmarking
-alt = []
-# No-op since 0.6.2 — all paths are now safe Rust. Kept for backward compatibility.
-# TODO: remove in 0.7
-unsafe_simd = []
-# Transfer functions: sRGB, BT.709, PQ, HLG — scalar + SIMD rites
+# Transfer functions: sRGB, BT.709, PQ, HLG — scalar + SIMD kernels
 transfer = []
 # IEC 61966-2-1 textbook constants (legacy, for interop with software that uses the original spec)
 iec = []
-
-[[example]]
-name = "accuracy_comparison"
-required-features = ["std", "alt"]
 
 [[example]]
 name = "generate_all_luts"

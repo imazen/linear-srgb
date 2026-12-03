@@ -125,8 +125,6 @@ STUBS=(
     stub_linear_to_srgb_extended_slice
     stub_srgb_to_linear_premultiply_rgba_slice
     stub_unpremultiply_linear_to_srgb_rgba_slice
-    stub_gamma_to_linear_premultiply_rgba_slice
-    stub_unpremultiply_linear_to_gamma_rgba_slice
     stub_gamma_to_linear_slice
     stub_linear_to_gamma_slice
 )

@@ -29,8 +29,8 @@ fn linear_to_srgb_f64(l: f64) -> f64 {
 }
 
 fn main() {
-    // LinearTable8: 256 entries (sRGB u8 -> linear f32)
-    println!("// LinearTable8: sRGB u8 → linear f32 (256 entries, 1KB)");
+    // sRGB u8 -> linear f32 (256 entries, 1KB)
+    println!("// sRGB u8 → linear f32 (256 entries, 1KB)");
     println!("pub(crate) const LINEAR_TABLE_8: [f32; 256] = [");
     for i in 0..256 {
         let srgb = i as f64 / 255.0;

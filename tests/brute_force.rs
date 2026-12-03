@@ -1229,41 +1229,17 @@ fn negative_zero_handling() {
 // ============================================================================
 
 #[test]
-#[allow(deprecated)]
 fn const_lut_u8_matches_precise() {
-    use linear_srgb::lut::SrgbConverter;
-
-    let conv = SrgbConverter::new();
+    use linear_srgb::default::srgb_u8_to_linear;
 
     // Every u8 entry in the const LUT must match precise f64 computation
     for i in 0..=255u8 {
-        let lut_val = conv.srgb_u8_to_linear(i);
+        let lut_val = srgb_u8_to_linear(i);
         let precise_val = precise_s2l_f64(i as f64 / 255.0) as f32;
         let ulp = ulp_distance(lut_val, precise_val);
         assert!(
             ulp <= 1,
             "u8 LUT[{i}] = {lut_val}, precise = {precise_val}, ULP = {ulp}"
-        );
-    }
-}
-
-#[test]
-#[allow(deprecated)]
-fn const_lut_u8_cross_check() {
-    use linear_srgb::default::srgb_u8_to_linear;
-    use linear_srgb::lut::SrgbConverter;
-
-    let conv = SrgbConverter::new();
-
-    // The two u8→linear paths (scalar LUT and SrgbConverter const LUT)
-    // must produce identical results for all 256 values.
-    for i in 0..=255u8 {
-        let scalar = srgb_u8_to_linear(i);
-        let converter = conv.srgb_u8_to_linear(i);
-        assert_eq!(
-            scalar.to_bits(),
-            converter.to_bits(),
-            "u8→linear mismatch at {i}: scalar={scalar}, converter={converter}"
         );
     }
 }
@@ -1403,68 +1379,14 @@ fn fmla_f64() {
 }
 
 // ============================================================================
-// SrgbConverter accuracy
-// ============================================================================
-
-#[test]
-#[allow(deprecated)]
-fn srgb_converter_accuracy() {
-    use linear_srgb::lut::SrgbConverter;
-
-    let conv = SrgbConverter::new();
-
-    // linear_to_srgb via LUT interpolation should be close to precise
-    let mut max_err: f32 = 0.0;
-    for i in 0..=10000 {
-        let linear = i as f32 / 10000.0;
-        let lut = conv.linear_to_srgb(linear);
-        let precise = precise_l2s_f64(linear as f64) as f32;
-        let err = (lut - precise).abs();
-        if err > max_err {
-            max_err = err;
-        }
-    }
-    eprintln!("SrgbConverter linear_to_srgb: max err = {max_err:.2e}");
-    assert!(
-        max_err < 5e-4,
-        "SrgbConverter max error {max_err:.2e} exceeds 5e-4"
-    );
-}
-
-// ============================================================================
-// LUT interpolation edge cases
-// ============================================================================
-
-#[test]
-#[allow(deprecated)]
-fn lut_interp_edge_cases() {
-    use linear_srgb::lut::lut_interp_linear_float;
-
-    let table = [0.0_f32, 0.5, 1.0];
-
-    // Exact endpoints
-    assert_eq!(lut_interp_linear_float(0.0, &table), 0.0);
-    assert_eq!(lut_interp_linear_float(1.0, &table), 1.0);
-
-    // Midpoint
-    let mid = lut_interp_linear_float(0.5, &table);
-    assert!((mid - 0.5).abs() < 1e-6, "midpoint = {mid}");
-
-    // Clamping: out-of-range inputs
-    assert_eq!(lut_interp_linear_float(-1.0, &table), 0.0);
-    assert_eq!(lut_interp_linear_float(2.0, &table), 1.0);
-}
-
-// ============================================================================
 // Runtime LUT table sizes beyond 8/12-bit
 // ============================================================================
 
 #[test]
-#[allow(deprecated)]
 fn lut_table_16bit() {
-    use linear_srgb::lut::LinearTable16;
+    use linear_srgb::lut::LinearizationTable;
 
-    let table = LinearTable16::new();
+    let table = LinearizationTable::<65536>::new();
     assert_eq!(table.lookup(0), 0.0);
     assert!((table.lookup(65535) - 1.0).abs() < 1e-6);
 
@@ -1478,11 +1400,10 @@ fn lut_table_16bit() {
 }
 
 #[test]
-#[allow(deprecated)]
 fn lut_table_10bit() {
-    use linear_srgb::lut::LinearTable10;
+    use linear_srgb::lut::LinearizationTable;
 
-    let table = LinearTable10::new();
+    let table = LinearizationTable::<1024>::new();
     assert_eq!(table.lookup(0), 0.0);
     assert!((table.lookup(1023) - 1.0).abs() < 1e-6);
 
@@ -1500,48 +1421,19 @@ fn lut_table_10bit() {
 // ============================================================================
 
 #[test]
-#[allow(deprecated)]
 fn binary_blob_linear_table_8_matches_runtime() {
+    use linear_srgb::default::srgb_u8_to_linear;
     use linear_srgb::lut::LinearizationTable;
 
     let runtime = LinearizationTable::<256>::new();
-    let conv = linear_srgb::lut::SrgbConverter::new();
 
     for i in 0..256 {
-        let blob_val = conv.srgb_u8_to_linear(i as u8);
+        let blob_val = srgb_u8_to_linear(i as u8);
         let runtime_val = runtime.lookup(i);
         assert_eq!(
             blob_val.to_bits(),
             runtime_val.to_bits(),
             "LINEAR_TABLE_8[{i}]: blob={blob_val:e} runtime={runtime_val:e}"
-        );
-    }
-}
-
-#[test]
-#[allow(deprecated)]
-fn binary_blob_encode_table_12_matches_runtime() {
-    use linear_srgb::lut::{EncodingTable, SrgbConverter};
-
-    let runtime = EncodingTable::<4096>::new();
-    let conv = SrgbConverter::new();
-
-    for i in 0..4096 {
-        let linear = i as f32 / 4095.0;
-        let blob_val = conv.linear_to_srgb(linear);
-        // The SrgbConverter uses lut_interp_linear_float which interpolates,
-        // so compare the raw table entries directly via the runtime table.
-        let runtime_val = runtime.lookup(i);
-
-        // The blob stores the same values that EncodingTable::new() computes.
-        // We can't access the blob table directly from here, so verify via
-        // the interpolation-free lookup at exact table indices.
-        // At exact indices (linear = i/4095), interpolation weight is 0 or 1,
-        // so the converter should return the exact table entry.
-        assert_eq!(
-            blob_val.to_bits(),
-            runtime_val.to_bits(),
-            "ENCODE_TABLE_12[{i}]: blob={blob_val:e} runtime={runtime_val:e}"
         );
     }
 }
