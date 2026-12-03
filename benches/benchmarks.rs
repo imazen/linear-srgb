@@ -910,14 +910,6 @@ fn bench_dispatched_at_tier(c: &mut Criterion, tier: &str) {
         })
     });
 
-    group.bench_function("linear_to_srgb_u16_rgba_slice_fast", |b| {
-        let mut output = vec![0u16; BATCH_SIZE];
-        b.iter(|| {
-            default::linear_to_srgb_u16_rgba_slice_fast(black_box(&f32_linear), &mut output);
-            black_box(&output);
-        })
-    });
-
     group.bench_function("unpremultiply_linear_to_srgb_u8_rgba_slice", |b| {
         let mut output = vec![0u8; BATCH_SIZE];
         b.iter(|| {

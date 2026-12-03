@@ -50,20 +50,13 @@ fn main() {
         "encode: fill={fill2_us}µs  simd_l2s={simd_l2s_us}µs  quant={quant_us}µs  box={box2_us}µs"
     );
 
-    // First-call lazy OnceLock initialization via public default u16 entry points
+    // First-call lazy OnceLock initialization via public default u16 entry point
     let t = Instant::now();
     let d = linear_srgb::default::srgb_u16_to_linear(black_box(32768));
     let decode_us = t.elapsed().as_micros();
 
-    let t = Instant::now();
-    let e = linear_srgb::default::linear_to_srgb_u16_fast(black_box(0.5));
-    let encode_us = t.elapsed().as_micros();
-
     eprintln!("---");
     eprintln!("first srgb_u16_to_linear: {decode_us}µs");
-    eprintln!("first linear_to_srgb_u16_fast: {encode_us}µs");
-    eprintln!("total: {}µs", decode_us + encode_us);
 
     black_box(d);
-    black_box(e);
 }

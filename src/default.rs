@@ -4,9 +4,8 @@
 //!   and slices, with runtime SIMD dispatch where available.
 //! - **8-bit sRGB** uses small lookup tables in both directions.
 //! - **16-bit sRGB** uses a lazy decode table for single values and RGBA
-//!   slices with `std`. Plain slice decode and ordinary encode evaluate the
-//!   curve directly. The opt-in `_fast` encoders use a lazy table with `std`
-//!   and can differ by one u16 code on an integer round trip.
+//!   slices with `std`. Plain slice decode and all encode paths evaluate the
+//!   curve directly.
 //!
 //! For formula-based conversions with C0-continuous constants, see [`crate::precise`].
 //!
@@ -90,8 +89,7 @@ pub fn linear_to_srgb(linear: f32) -> f32 {
 // ============================================================================
 
 pub use crate::scalar::{
-    linear_to_srgb_u8, linear_to_srgb_u16, linear_to_srgb_u16_fast, srgb_u8_to_linear,
-    srgb_u16_to_linear,
+    linear_to_srgb_u8, linear_to_srgb_u16, srgb_u8_to_linear, srgb_u16_to_linear,
 };
 
 // ============================================================================
@@ -117,7 +115,6 @@ pub use crate::simd::{
     // u8 slices
     linear_to_srgb_u8_slice,
     linear_to_srgb_u16_rgba_slice,
-    linear_to_srgb_u16_rgba_slice_fast,
     // u16 slices
     linear_to_srgb_u16_slice,
     srgb_to_linear_extended_rgba_slice,

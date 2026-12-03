@@ -246,12 +246,6 @@ fn bench(suite: &mut Suite) {
         |o: &mut Vec<u16>| linear_srgb::default::linear_to_srgb_u16_rgba_slice(f32src, o)
     );
     outplace!(
-        "linear_to_srgb_u16_rgba_fast",
-        N * 4,
-        vec![0u16; N],
-        |o: &mut Vec<u16>| linear_srgb::default::linear_to_srgb_u16_rgba_slice_fast(f32src, o)
-    );
-    outplace!(
         "srgb_u16_to_linear_slice",
         N * 2,
         vec![0f32; N],

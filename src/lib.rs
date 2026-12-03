@@ -80,8 +80,7 @@
 //! | RGBA f32 linear premul → sRGB | [`default::unpremultiply_linear_to_srgb_rgba_slice`] |
 //! | RGBA f32 linear premul → sRGB u8 | [`default::unpremultiply_linear_to_srgb_u8_rgba_slice`] |
 //! | u16 → f32 slice | [`default::srgb_u16_to_linear_slice`] |
-//! | f32 → u16 (exact RT) | [`default::linear_to_srgb_u16`] |
-//! | f32 → u16 (fast, ±1 RT) | [`default::linear_to_srgb_u16_fast`] |
+//! | f32 → u16 | [`default::linear_to_srgb_u16`] |
 //! | Platform powf f32/f64 | [`precise::srgb_to_linear`] |
 //! | Extended range (HDR) | [`precise::srgb_to_linear_extended`] |
 //! | Extended range f32 slice (SIMD) | [`default::srgb_to_linear_extended_slice`] |

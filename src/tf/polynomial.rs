@@ -125,8 +125,6 @@ pub(crate) trait SimdF32Mask<const N: usize>: SimdF32<N> + magemath::SimdMath {
     fn all_true(self) -> bool;
     fn any_true(self) -> bool;
     fn to_u16_trunc(self) -> [u16; N];
-    #[cfg(feature = "std")]
-    fn to_i32_trunc(self) -> [i32; N];
     fn to_i32_trunc_masked_12(self) -> [i32; N];
 }
 
@@ -311,15 +309,6 @@ macro_rules! impl_simd_f32 {
                     .in_range()
                     .bits();
                 self.to_u16_with::<TRUNC>()
-            }
-            #[cfg(feature = "std")]
-            #[inline(always)]
-            fn to_i32_trunc(self) -> [i32; $lanes] {
-                const TRUNC: u32 = magetypes::numerics::IntConvert::new()
-                    .trunc()
-                    .in_range()
-                    .bits();
-                self.to_i32_with::<TRUNC>().to_array()
             }
             #[inline(always)]
             fn to_i32_trunc_masked_12(self) -> [i32; $lanes] {
