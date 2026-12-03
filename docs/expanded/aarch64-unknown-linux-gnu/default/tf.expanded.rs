@@ -336,7 +336,6 @@ pub(crate) mod tf {
         pub(crate) trait SimdF32Mask<const N: usize>: SimdF32<N> + magemath::SimdMath {
             fn any_true(self) -> bool;
             fn to_u16_trunc(self) -> [u16; N];
-            fn to_i32_trunc(self) -> [i32; N];
             fn to_i32_trunc_masked_12(self) -> [i32; N];
         }
         impl<T: F32x4Backend> SimdF32<4> for f32x4<T> {
@@ -474,14 +473,6 @@ pub(crate) mod tf {
                     .in_range()
                     .bits();
                 self.to_u16_with::<TRUNC>()
-            }
-            #[inline(always)]
-            fn to_i32_trunc(self) -> [i32; 4] {
-                const TRUNC: u32 = magetypes::numerics::IntConvert::new()
-                    .trunc()
-                    .in_range()
-                    .bits();
-                self.to_i32_with::<TRUNC>().to_array()
             }
             #[inline(always)]
             fn to_i32_trunc_masked_12(self) -> [i32; 4] {
@@ -630,14 +621,6 @@ pub(crate) mod tf {
                 self.to_u16_with::<TRUNC>()
             }
             #[inline(always)]
-            fn to_i32_trunc(self) -> [i32; 8] {
-                const TRUNC: u32 = magetypes::numerics::IntConvert::new()
-                    .trunc()
-                    .in_range()
-                    .bits();
-                self.to_i32_with::<TRUNC>().to_array()
-            }
-            #[inline(always)]
             fn to_i32_trunc_masked_12(self) -> [i32; 8] {
                 const TRUNC: u32 = magetypes::numerics::IntConvert::new()
                     .trunc()
@@ -782,14 +765,6 @@ pub(crate) mod tf {
                     .in_range()
                     .bits();
                 self.to_u16_with::<TRUNC>()
-            }
-            #[inline(always)]
-            fn to_i32_trunc(self) -> [i32; 16] {
-                const TRUNC: u32 = magetypes::numerics::IntConvert::new()
-                    .trunc()
-                    .in_range()
-                    .bits();
-                self.to_i32_with::<TRUNC>().to_array()
             }
             #[inline(always)]
             fn to_i32_trunc_masked_12(self) -> [i32; 16] {

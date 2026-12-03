@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: linear-srgb.txt 57 lines (supported surface) | linear-srgb.features.txt 25 added (features: avx512,iec,precise-portable,std,transfer) | linear-srgb.internal.txt 0 lines (0 hidden + 0 excluded-feature)
+# files: linear-srgb.txt 55 lines (supported surface) | linear-srgb.features.txt 25 added (features: avx512,iec,precise-portable,std,transfer) | linear-srgb.internal.txt 0 lines (0 hidden + 0 excluded-feature)
 # arch-unique surface: wasm32 13
 
 ## summary
@@ -14,18 +14,18 @@
 #   pub modules                                 5
 #   pub types (struct/enum/trait/alias)         2
 #   pub consts/statics                          1
-#   free functions                             42
+#   free functions                             40
 #   inherent methods                            6
 #   trait roster entries (type × trait)         2
 #   auto-trait-complete types                   2
 #
 # per-module pub lines:
 #   (root)                            6
-#   default                          34
+#   default                          32
 #   lut                               8
 #   precise                           8
 
-## items (54 lines)
+## items (52 lines)
 
 pub mod linear_srgb
 pub mod default
@@ -41,9 +41,7 @@ pub fn default::linear_to_srgb_extended_slice(&mut [f32])
 pub fn default::linear_to_srgb_rgba_slice(&mut [f32])
 pub fn default::linear_to_srgb_slice(&mut [f32])
 pub fn default::linear_to_srgb_u16(f32) -> u16
-pub fn default::linear_to_srgb_u16_fast(f32) -> u16
 pub fn default::linear_to_srgb_u16_rgba_slice(&[f32], &mut [u16])
-pub fn default::linear_to_srgb_u16_rgba_slice_fast(&[f32], &mut [u16])
 pub fn default::linear_to_srgb_u16_slice(&[f32], &mut [u16])
 pub fn default::linear_to_srgb_u8(f32) -> u8
 pub fn default::linear_to_srgb_u8_rgba_slice(&[f32], &mut [u8])

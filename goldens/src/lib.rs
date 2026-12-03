@@ -253,9 +253,6 @@ pub fn capture() -> BTreeMap<&'static str, String> {
     scalar(&mut text, "default/linear_to_srgb_u16", |v| {
         d::linear_to_srgb_u16(v).into()
     });
-    scalar(&mut text, "default/linear_to_srgb_u16_fast", |v| {
-        d::linear_to_srgb_u16_fast(v).into()
-    });
     macro_rules! scalar_tf {
         ($($name:ident),+ $(,)?) => {$(
             scalar(&mut text, concat!("tf/", stringify!($name)), |v| bits(d::$name(v)));
@@ -322,7 +319,7 @@ pub fn capture() -> BTreeMap<&'static str, String> {
     }
     encoders!(false; linear_to_srgb_u8_slice, linear_to_srgb_u16_slice);
     encoders!(true; linear_to_srgb_u8_rgba_slice, linear_to_srgb_u16_rgba_slice,
-        linear_to_srgb_u16_rgba_slice_fast, unpremultiply_linear_to_srgb_u8_rgba_slice);
+        unpremultiply_linear_to_srgb_u8_rgba_slice);
     let u8_input: Vec<_> = (0..=65535).map(|i| i as u8).collect();
     let u16_input: Vec<_> = (0..=65535u16).collect();
     decode(

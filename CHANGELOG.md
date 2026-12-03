@@ -34,8 +34,12 @@ drift on retained operations.
 - **Removed deprecated `target_features` and `default` aliases:**
   - Drop the `tf_` prefix on `target_features::{x4,x8}::tf_srgb_to_linear_*`
     and `tf_linear_to_srgb_*` (use `srgb_to_linear_*` / `linear_to_srgb_*`).
-  - Replace `default::linear_to_srgb_u16_slice_fast` with
-    `default::linear_to_srgb_u16_slice`.
+  - Replace `default::linear_to_srgb_u16_fast`,
+    `default::linear_to_srgb_u16_slice_fast`, and
+    `default::linear_to_srgb_u16_rgba_slice_fast` with
+    `default::linear_to_srgb_u16`, `default::linear_to_srgb_u16_slice`, and
+    `default::linear_to_srgb_u16_rgba_slice` (exact polynomial encoding without
+    the 128 KB lazy sqrt-indexed table, and faster on SIMD slices).
   - Replace `default::gamma_to_linear_premultiply_rgba_slice` and
     `default::unpremultiply_linear_to_gamma_rgba_slice` with sRGB fused helpers
     for sRGB data, or compose custom-gamma conversion with linear-light alpha
