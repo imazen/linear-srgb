@@ -48,7 +48,7 @@ jobs:
           - aarch64-unknown-linux-gnu
           - wasm32-unknown-unknown
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Install Rust + target
         uses: dtolnay/rust-toolchain@stable
@@ -172,7 +172,7 @@ jobs:
 
       - name: Upload regenerated snapshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: asm-${{ matrix.target }}
           path: asm-snapshots/${{ matrix.target }}/
