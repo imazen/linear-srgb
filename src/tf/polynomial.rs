@@ -58,6 +58,17 @@ pub(crate) use crate::mlaf::hw_sqrt_f32 as fast_sqrt_f32;
 // x86 and WASM can select the non-NaN right operand directly. NEON's
 // numeric max can return a NaN for a signalling input, so use an ordered
 // mask there to guarantee positive zero for every NaN.
+//
+// On AArch64 with LLVM 22, `v & v.simd_gt(0.0)` can fold back into `fmaxnm`
+// when followed by `fminnm` or FP ops (issue #42). Use:
+// - `clamp_zero_one!` when clamping to `[0.0, 1.0]` (runs `min_fast(one)` in
+//   parallel with `simd_gt(zero)` before `&` — shorter critical path and never
+//   folds to `fmaxnm`),
+// - `clamp_non_nan_bounds!` when clamping to `[lo, hi]` with `0 < lo < hi`,
+// - `floor_zero_int!` for standalone `<= 0` / `NaN` -> `+0.0` (integer domain
+//   unsigned `u <= 0x7f80_0000` via sign-flip XOR, compiles to `cmhi` + `and`
+//   on NEON with no FP compare for LLVM to fold).
+#[allow(unused_macros)]
 macro_rules! floor_zero {
     ($value:ident, $zero:ident) => {
         if cfg!(target_arch = "aarch64") {
@@ -70,7 +81,63 @@ macro_rules! floor_zero {
         }
     };
 }
+#[allow(unused_imports)]
 pub(crate) use floor_zero;
+
+macro_rules! clamp_zero_one {
+    ($value:ident, $zero:ident, $one:ident) => {
+        if cfg!(target_arch = "aarch64") {
+            $value.min_fast($one) & $value.simd_gt($zero)
+        } else {
+            const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                .non_nan_rhs()
+                .bits();
+            $value.max_with::<NON_NAN_RHS>($zero).min_fast($one)
+        }
+    };
+}
+pub(crate) use clamp_zero_one;
+
+#[cfg(feature = "transfer")]
+macro_rules! clamp_non_nan_bounds {
+    ($float:ident, $value:ident, $lo:ident, $hi:ident) => {
+        if cfg!(target_arch = "aarch64") {
+            $float::blend($value.simd_gt($lo), $value.min_fast($hi), $lo)
+        } else {
+            const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                .non_nan_rhs()
+                .bits();
+            $value.max_with::<NON_NAN_RHS>($lo).min_fast($hi)
+        }
+    };
+}
+#[cfg(feature = "transfer")]
+pub(crate) use clamp_non_nan_bounds;
+
+#[cfg(feature = "transfer")]
+macro_rules! floor_zero_int {
+    ($token:ident, $int:ident, $value:ident, $zero:ident) => {
+        if cfg!(target_arch = "aarch64") {
+            // Positive finite, +0.0, and +inf have IEEE-754 bits in
+            // 0x0000_0000..=0x7f80_0000; all negatives, -0.0, and all NaNs
+            // (including +sNaN 0x7f80_0001) lie above 0x7f80_0000 as unsigned
+            // u32. XOR with i32::MIN maps unsigned order onto signed i32,
+            // which LLVM lowers to a single NEON `cmhi` + `and`.
+            let bits = $value.bitcast_to_i32();
+            let flip = $int::splat_t($token, i32::MIN);
+            let limit = $int::splat_t($token, (0x7f80_0000_u32 as i32) ^ i32::MIN);
+            let keep = (bits ^ flip).simd_le(limit);
+            (bits & keep).bitcast_to_f32()
+        } else {
+            const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                .non_nan_rhs()
+                .bits();
+            $value.max_with::<NON_NAN_RHS>($zero)
+        }
+    };
+}
+#[cfg(feature = "transfer")]
+pub(crate) use floor_zero_int;
 
 /// Multiply-add and hardware square-root in the kernels. Fused wherever that costs nothing or the
 /// scalar tier needs it, so every native tier gives the same bits. On WASM, `mul_add_fused` is

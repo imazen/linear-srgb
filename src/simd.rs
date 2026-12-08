@@ -724,7 +724,7 @@ fn linear_to_srgb_u8_slice_tier(token: Token, input: &[f32], output: &mut [u8]) 
         let (out_chunks, out_rem) = output.as_chunks_mut::<4>();
         for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
             let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
-            let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+            let clamped = crate::tf::polynomial::clamp_zero_one!(v, zero, one);
             let idx_f = clamped.mla(scale, bias);
             let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
             out[0] = lut[idx_i[0] as u32 as usize];
@@ -746,7 +746,7 @@ fn linear_to_srgb_u8_slice_tier(token: Token, input: &[f32], output: &mut [u8]) 
     let (out_chunks, out_rem) = output.as_chunks_mut::<16>();
     for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
         let v = f32x16::from_array_t(token, *inp);
-        let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+        let clamped = crate::tf::polynomial::clamp_zero_one!(v, zero, one);
         let idx_f = clamped.mla(scale, bias);
         let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
         for i in 0..16 {
@@ -1057,7 +1057,7 @@ fn linear_to_srgb_u16_slice_fast_tier(token: Token, input: &[f32], output: &mut 
         let (out_chunks, out_rem) = output.as_chunks_mut::<4>();
         for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
             let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
-            let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+            let clamped = crate::tf::polynomial::clamp_zero_one!(v, zero, one);
             let idx_f = clamped.fast_sqrt().mla(scale, bias);
             let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
             out[0] = lut[(idx_i[0] as u32 as usize).min(max_idx)];
@@ -1078,7 +1078,7 @@ fn linear_to_srgb_u16_slice_fast_tier(token: Token, input: &[f32], output: &mut 
     let (out_chunks, out_rem) = output.as_chunks_mut::<16>();
     for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
         let v = f32x16::from_array_t(token, *inp);
-        let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+        let clamped = crate::tf::polynomial::clamp_zero_one!(v, zero, one);
         let idx_f = clamped.fast_sqrt().mla(scale, bias);
         let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
         for i in 0..16 {
@@ -1341,7 +1341,7 @@ fn linear_to_srgb_u8_rgba_slice_tier(token: Token, input: &[f32], output: &mut [
             .zip(output.as_chunks_mut::<4>().0.iter_mut())
         {
             let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
-            let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+            let clamped = crate::tf::polynomial::clamp_zero_one!(v, zero, one);
             let idx_f = clamped.mla(scale, bias);
             let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
             out[0] = lut[idx_i[0] as u32 as usize];
@@ -1360,7 +1360,7 @@ fn linear_to_srgb_u8_rgba_slice_tier(token: Token, input: &[f32], output: &mut [
     let (out_chunks, out_rem) = output.as_chunks_mut::<16>();
     for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
         let v = f32x16::load_t(token, inp);
-        let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+        let clamped = crate::tf::polynomial::clamp_zero_one!(v, zero, one);
         let idx_f = clamped.mla(scale, bias);
         let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
         let alphas = token.quantize_alpha_rgba16(v);
@@ -1770,7 +1770,7 @@ fn linear_to_srgb_u16_rgba_slice_fast_tier(token: Token, input: &[f32], output: 
             .zip(output.as_chunks_mut::<4>().0.iter_mut())
         {
             let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
-            let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+            let clamped = crate::tf::polynomial::clamp_zero_one!(v, zero, one);
             let idx_f = clamped.fast_sqrt().mla(scale, bias);
             let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
             out[0] = lut[(idx_i[0] as u32 as usize).min(max_idx)];
@@ -1789,7 +1789,7 @@ fn linear_to_srgb_u16_rgba_slice_fast_tier(token: Token, input: &[f32], output: 
     let (out_chunks, out_rem) = output.as_chunks_mut::<16>();
     for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
         let v = f32x16::from_array_t(token, *inp);
-        let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+        let clamped = crate::tf::polynomial::clamp_zero_one!(v, zero, one);
         let idx_f = clamped.fast_sqrt().mla(scale, bias);
         let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
         for px in 0..4 {

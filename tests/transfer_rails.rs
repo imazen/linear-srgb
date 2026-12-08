@@ -259,6 +259,7 @@ fn hdr_scalar_and_slice_match_all_positions() {
     use linear_srgb::default as tf;
     let rails = [
         f32::NAN,
+        f32::from_bits(0x7f80_0001),
         f32::from_bits(0xff80_0001),
         -0.0,
         0.0,

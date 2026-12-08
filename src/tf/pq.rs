@@ -218,14 +218,7 @@ macro_rules! pq_for {
             let floor = $float::splat_t(t, EOTF_POLY_FLOOR);
             let one = $float::splat_t(t, 1.0);
             // Keep the small fit above its pole even on lanes replaced below.
-            let a = if cfg!(target_arch = "aarch64") {
-                $float::blend(v.simd_gt(floor), v, floor).min_fast(one)
-            } else {
-                const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                    .non_nan_rhs()
-                    .bits();
-                v.max_with::<NON_NAN_RHS>(floor).min_fast(one)
-            };
+            let a = polynomial::clamp_non_nan_bounds!($float, v, floor, one);
             let x = a.mla(a, a);
             let small = a.simd_lt($float::splat_t(t, 0.25));
             let p = polynomial::$blend_poly(t, x, small, PQ_EOTF_P_SMALL, PQ_EOTF_P_LARGE);
@@ -301,14 +294,7 @@ macro_rules! pq_for {
         fn $encode_poly<T: $backend>(t: T, v: $float<T>) -> ($float<T>, $float<T>) {
             let floor = $float::splat_t(t, OETF_POLY_FLOOR);
             let one = $float::splat_t(t, 1.0);
-            let a = if cfg!(target_arch = "aarch64") {
-                $float::blend(v.simd_gt(floor), v, floor).min_fast(one)
-            } else {
-                const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                    .non_nan_rhs()
-                    .bits();
-                v.max_with::<NON_NAN_RHS>(floor).min_fast(one)
-            };
+            let a = polynomial::clamp_non_nan_bounds!($float, v, floor, one);
             let a4 = a.fast_sqrt().fast_sqrt();
             let small = a4.simd_lt($float::splat_t(t, 0.1));
             let p = polynomial::$blend_poly(t, a4, small, PQ_INV_P_SMALL, PQ_INV_P_LARGE);

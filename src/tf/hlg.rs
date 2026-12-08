@@ -1,7 +1,7 @@
 //! HLG (ARIB STD-B67) transfer function (scalar + generic SIMD with const-generic rail ablation).
 
 use super::math;
-use super::polynomial::{Mla, floor_zero, mla_scalar};
+use super::polynomial::{Mla, floor_zero_int, mla_scalar};
 use magemath::SimdMath;
 
 // =============================================================================
@@ -88,6 +88,7 @@ macro_rules! hlg_for {
         $encode_slice_cfg:ident,
         $encode_slice:ident,
         $float:ident,
+        $int:ident,
         $width:literal,
         $($bound:tt)+
     ) => {
@@ -104,7 +105,7 @@ macro_rules! hlg_for {
             // Nonpositive and unordered inputs become +0 ⇒ low = 0; `a <= 0.5` blends
             // `exp_arg` to 0.0, and `a > 0.5` keeps `exp_arg >= -0.4833 > -126.0` with no NaN.
             // Thus a single `exp_arg <= 127.0` check catches all overflow lanes.
-            let a = floor_zero!(v, zero);
+            let a = floor_zero_int!(t, $int, v, zero);
             let low = (a * a) * third;
 
             let mask = a.simd_le(half);
@@ -214,7 +215,7 @@ macro_rules! hlg_for {
 
             let a = if RAILS {
                 let zero = $float::zero_t(t);
-                floor_zero!(v, zero)
+                floor_zero_int!(t, $int, v, zero)
             } else {
                 v
             };
@@ -278,6 +279,7 @@ hlg_for!(
     linear_to_hlg_slice_x4_cfg,
     linear_to_hlg_slice_x4,
     f32x4,
+    i32x4,
     4,
     F32x4Convert
 );
@@ -292,6 +294,7 @@ hlg_for!(
     linear_to_hlg_slice_x8_cfg,
     linear_to_hlg_slice_x8,
     f32x8,
+    i32x8,
     8,
     F32x8Convert + F32x4Convert
 );
@@ -306,6 +309,7 @@ hlg_for!(
     linear_to_hlg_slice_x16_cfg,
     linear_to_hlg_slice_x16,
     f32x16,
+    i32x16,
     16,
     F32x16Convert + F32x4Convert
 );

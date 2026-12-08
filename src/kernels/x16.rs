@@ -117,7 +117,7 @@ pub(crate) fn linear_to_srgb_u8_v4(token: X64V4Token, linear: [f32; 16]) -> [u8;
     let v = mt_f32x16::from_array_t(token, linear);
     let zero = mt_f32x16::zero_t(token);
     let one = mt_f32x16::splat_t(token, 1.0);
-    let clamped = crate::tf::polynomial::floor_zero!(v, zero).min_fast(one);
+    let clamped = crate::tf::polynomial::clamp_zero_one!(v, zero, one);
     let scaled = clamped * mt_f32x16::splat_t(token, 4095.0) + mt_f32x16::splat_t(token, 0.5);
     let idx = (scaled.to_i32_with::<TRUNC>()
         & magetypes::simd::generic::i32x16::splat_t(token, 0xFFF))

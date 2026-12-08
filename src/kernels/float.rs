@@ -152,14 +152,12 @@ macro_rules! width {
             ) -> $float<T> {
                 use crate::rational_poly::{S2L_P, S2L_Q};
                 let one = $float::<T>::splat_t(token, 1.0);
-                let x = if (CFG & cfg::CLAMP_LO) != 0 {
+                let x = if (CFG & cfg::CLAMP_LO) != 0 && (CFG & cfg::CLAMP_HI) != 0 {
                     let zero = $float::<T>::zero_t(token);
-                    let lo = crate::tf::polynomial::floor_zero!(v, zero);
-                    if (CFG & cfg::CLAMP_HI) != 0 {
-                        lo.min_fast(one)
-                    } else {
-                        lo
-                    }
+                    crate::tf::polynomial::clamp_zero_one!(v, zero, one)
+                } else if (CFG & cfg::CLAMP_LO) != 0 {
+                    let zero = $float::<T>::zero_t(token);
+                    crate::tf::polynomial::floor_zero!(v, zero)
                 } else if (CFG & cfg::CLAMP_HI) != 0 {
                     v.min_fast(one)
                 } else {
@@ -250,14 +248,12 @@ macro_rules! width {
             ) -> $float<T> {
                 use crate::rational_poly::{L2S_P, L2S_Q};
                 let one = $float::<T>::splat_t(token, 1.0);
-                let clamped = if (CFG & cfg::CLAMP_LO) != 0 {
+                let clamped = if (CFG & cfg::CLAMP_LO) != 0 && (CFG & cfg::CLAMP_HI) != 0 {
                     let zero = $float::<T>::zero_t(token);
-                    let lo = crate::tf::polynomial::floor_zero!(v, zero);
-                    if (CFG & cfg::CLAMP_HI) != 0 {
-                        lo.min_fast(one)
-                    } else {
-                        lo
-                    }
+                    crate::tf::polynomial::clamp_zero_one!(v, zero, one)
+                } else if (CFG & cfg::CLAMP_LO) != 0 {
+                    let zero = $float::<T>::zero_t(token);
+                    crate::tf::polynomial::floor_zero!(v, zero)
                 } else if (CFG & cfg::CLAMP_HI) != 0 {
                     v.min_fast(one)
                 } else {
