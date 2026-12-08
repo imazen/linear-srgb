@@ -3,7 +3,7 @@
 // Target: aarch64-unknown-linux-gnu; preset: all-features; module: tokens
 // Library features: alt, avx512, default, iec, precise-portable, std, transfer, unsafe_simd
 // Providers: archmage 0.9.33, archmage-macros 0.9.33, magetypes 0.9.33, magemath 0.1.1
-// Resolution lock SHA-256: ec56129cd114914165d57c73a235b76e0dcffd7e3d73296530859d85f609783e
+// Resolution lock SHA-256: 3d712277f10a4af8714a9c9ff0c600b782cc51f221d52454569db6be32ebd250
 // Baseline target features; RUSTFLAGS overrides cleared.
 
 /// Deprecated token-taking compatibility API. Use [`crate::target_features`]

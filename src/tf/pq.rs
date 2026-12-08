@@ -90,6 +90,12 @@ fn pq_to_linear_precise(v: f32) -> f32 {
 }
 
 #[inline]
+fn linear_to_pq_precise_f64(v: f32) -> f64 {
+    let vp = f64::from(v).powf(M1);
+    ((C1 + C2 * vp) / (1.0 + C3 * vp)).powf(M2)
+}
+
+#[inline]
 fn linear_to_pq_precise(v: f32) -> f32 {
     if v.is_nan() {
         return v;
@@ -100,8 +106,165 @@ fn linear_to_pq_precise(v: f32) -> f32 {
     if v >= 1.0 {
         return 1.0;
     }
-    let vp = f64::from(v).powf(M1);
-    ((C1 + C2 * vp) / (1.0 + C3 * vp)).powf(M2) as f32
+    linear_to_pq_precise_f64(v) as f32
+}
+
+#[cold]
+#[inline(never)]
+fn linear_to_pq_u8_precise_cold(linear: f32) -> u8 {
+    let scaled = linear_to_pq_precise_f64(linear) * 255.0;
+    let floor = scaled as u8;
+    floor.saturating_add(u8::from(scaled - f64::from(floor) >= 0.5))
+}
+
+#[cold]
+#[inline(never)]
+fn linear_to_pq_u16_precise_cold(linear: f32) -> u16 {
+    let scaled = linear_to_pq_precise_f64(linear) * 65535.0;
+    let floor = scaled as u16;
+    floor.saturating_add(u16::from(scaled - f64::from(floor) >= 0.5))
+}
+
+/// Convert linear light normalized to 10,000 nits to a full-range 8-bit ST 2084
+/// (PQ) code matching `f64` ST 2084 evaluation with single nearest-integer
+/// rounding (ties upward).
+///
+/// Uses the fast rational approximation away from quantization half-steps and
+/// falls back to exact `f64` ST 2084 powers inside the proven error guard band
+/// and dark toe (`< 1e-7`), matching direct `f64` evaluation across every `f32`
+/// input. `NaN` and nonpositive inputs return `0`; inputs `>= 1.0` (including
+/// `+infinity`) return `255`.
+#[inline]
+pub fn linear_to_pq_u8_precise(linear: f32) -> u8 {
+    if linear.is_nan() || linear <= 0.0 {
+        return 0;
+    }
+    if linear >= 1.0 {
+        return u8::MAX;
+    }
+    if linear < OETF_POLY_FLOOR {
+        return linear_to_pq_u8_precise_cold(linear);
+    }
+    // Exhaustive over all 195,641,451 f32 inputs in [1e-7, 1.0): max rational
+    // error is 7.101e-7 (both FMA and non-FMA), so 7.101e-7 * 255 = 0.0001811
+    // steps. Guarding ±0.00025 around half-steps guarantees exact f64 rounding.
+    let pq = linear_to_pq(linear);
+    let scaled = f64::from(pq) * 255.0;
+    let floor = scaled as u32;
+    let frac = scaled - f64::from(floor);
+    if (frac - 0.5).abs() < 0.00025 {
+        return linear_to_pq_u8_precise_cold(linear);
+    }
+    (floor + u32::from(frac >= 0.5)).min(u32::from(u8::MAX)) as u8
+}
+
+/// Convert linear light normalized to 10,000 nits to a full-range 16-bit
+/// ST 2084 (PQ) code matching `f64` ST 2084 evaluation with single
+/// nearest-integer rounding (ties upward).
+///
+/// Uses the fast rational approximation away from quantization half-steps and
+/// falls back to exact `f64` ST 2084 powers inside the proven error guard band
+/// and dark toe (`< 1e-7`), matching direct `f64` evaluation across every `f32`
+/// input. `NaN` and nonpositive inputs return `0`; inputs `>= 1.0` (including
+/// `+infinity`) return `65535`.
+#[inline]
+pub fn linear_to_pq_u16_precise(linear: f32) -> u16 {
+    if linear.is_nan() || linear <= 0.0 {
+        return 0;
+    }
+    if linear >= 1.0 {
+        return u16::MAX;
+    }
+    if linear < OETF_POLY_FLOOR {
+        return linear_to_pq_u16_precise_cold(linear);
+    }
+    // Exhaustive over all 195,641,451 f32 inputs in [1e-7, 1.0): max rational
+    // error is 8.521e-8 for a < 0.1 (linear < 1e-4, 0.00558 u16 steps) and
+    // 7.101e-7 for a >= 0.1 (0.04654 u16 steps), both FMA and non-FMA.
+    let pq = linear_to_pq(linear);
+    let eps = if linear < 0.00009999_f32 {
+        0.007_f64
+    } else {
+        0.050_f64
+    };
+    let scaled = f64::from(pq) * 65535.0;
+    let floor = scaled as u32;
+    let frac = scaled - f64::from(floor);
+    if (frac - 0.5).abs() < eps {
+        return linear_to_pq_u16_precise_cold(linear);
+    }
+    (floor + u32::from(frac >= 0.5)).min(u32::from(u16::MAX)) as u16
+}
+
+#[inline(always)]
+pub(crate) fn linear_to_pq_u16_with_token<T: magetypes::scalar::F32ScalarBackend>(
+    token: T,
+    v: f32,
+) -> u16 {
+    if v.is_nan() || v <= 0.0 {
+        return 0;
+    }
+    if v >= 1.0 {
+        return u16::MAX;
+    }
+    let pq = linear_to_pq_with_token(token, v).min(1.0);
+    mla_scalar(token, pq, 65535.0, 0.5) as u16
+}
+
+#[inline(always)]
+pub(crate) fn linear_alpha_u16_with_token<T: magetypes::scalar::F32ScalarBackend>(
+    token: T,
+    a: f32,
+) -> u16 {
+    let clamped = if a.is_nan() || a <= 0.0 {
+        0.0
+    } else {
+        a.min(1.0)
+    };
+    mla_scalar(token, clamped, 65535.0, 0.5) as u16
+}
+
+#[archmage::attune(_*_t)]
+fn linear_to_pq_u16_scalar(token: Token, v: f32) -> u16 {
+    linear_to_pq_u16_with_token(token, v)
+}
+
+#[cold]
+#[inline(never)]
+pub(crate) fn linear_to_pq_u16_scalar_slice(input: &[f32], output: &mut [u16]) {
+    for (inp, out) in input.iter().zip(output.iter_mut()) {
+        *out = linear_to_pq_u16_with_token(archmage::ScalarToken, *inp);
+    }
+}
+
+#[cold]
+#[inline(never)]
+pub(crate) fn linear_to_pq_u16_rgba_scalar_slice(input: &[f32], output: &mut [u16]) {
+    for (src, dst) in input
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(output.as_chunks_mut::<4>().0.iter_mut())
+    {
+        dst[0] = linear_to_pq_u16_with_token(archmage::ScalarToken, src[0]);
+        dst[1] = linear_to_pq_u16_with_token(archmage::ScalarToken, src[1]);
+        dst[2] = linear_to_pq_u16_with_token(archmage::ScalarToken, src[2]);
+        dst[3] = linear_alpha_u16_with_token(archmage::ScalarToken, src[3]);
+    }
+}
+
+/// Convert linear light normalized to 10,000 nits to a full-range 16-bit
+/// ST 2084 (PQ) code via rational polynomial.
+///
+/// Perfect `0/65536` roundtrip with [`pq_to_linear`]; max ±1 level on
+/// continuous inputs straddling a half-step (use
+/// [`crate::precise::linear_to_pq_u16`] for exact `f64`-rounded tie-breaking).
+/// `NaN` and nonpositive inputs return `0`; inputs `>= 1.0` return `65535`.
+///
+/// Matches the corresponding lane of [`crate::default::linear_to_pq_u16_slice`].
+#[inline]
+pub fn linear_to_pq_u16(linear: f32) -> u16 {
+    archmage::attuned!(linear_to_pq_u16_scalar(linear))
 }
 
 /// Convert normalized ST 2084 signals to linear light normalized to 10,000 nits.
@@ -196,6 +359,22 @@ fn linear_to_pq_fallback<const N: usize>(source: [f32; N], mut result: [f32; N])
     result
 }
 
+#[cfg(any(
+    all(target_arch = "x86_64", target_feature = "sse2"),
+    target_arch = "aarch64",
+    target_arch = "wasm32"
+))]
+#[cold]
+#[inline(never)]
+fn linear_to_pq_int_fallback<const N: usize>(source: [f32; N], mut result: [f32; N]) -> [f32; N] {
+    for (s, o) in source.into_iter().zip(&mut result) {
+        if 0.0 < s && s < OETF_POLY_FLOOR {
+            *o = linear_to_pq_precise(s);
+        }
+    }
+    result
+}
+
 macro_rules! pq_for {
     (
         $decode_poly:ident,
@@ -218,14 +397,7 @@ macro_rules! pq_for {
             let floor = $float::splat_t(t, EOTF_POLY_FLOOR);
             let one = $float::splat_t(t, 1.0);
             // Keep the small fit above its pole even on lanes replaced below.
-            let a = if cfg!(target_arch = "aarch64") {
-                $float::blend(v.simd_gt(floor), v, floor).min_fast(one)
-            } else {
-                const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                    .non_nan_rhs()
-                    .bits();
-                v.max_with::<NON_NAN_RHS>(floor).min_fast(one)
-            };
+            let a = polynomial::clamp_non_nan_bounds!($float, v, floor, one);
             let x = a.mla(a, a);
             let small = a.simd_lt($float::splat_t(t, 0.25));
             let p = polynomial::$blend_poly(t, x, small, PQ_EOTF_P_SMALL, PQ_EOTF_P_LARGE);
@@ -301,14 +473,7 @@ macro_rules! pq_for {
         fn $encode_poly<T: $backend>(t: T, v: $float<T>) -> ($float<T>, $float<T>) {
             let floor = $float::splat_t(t, OETF_POLY_FLOOR);
             let one = $float::splat_t(t, 1.0);
-            let a = if cfg!(target_arch = "aarch64") {
-                $float::blend(v.simd_gt(floor), v, floor).min_fast(one)
-            } else {
-                const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                    .non_nan_rhs()
-                    .bits();
-                v.max_with::<NON_NAN_RHS>(floor).min_fast(one)
-            };
+            let a = polynomial::clamp_non_nan_bounds!($float, v, floor, one);
             let a4 = a.fast_sqrt().fast_sqrt();
             let small = a4.simd_lt($float::splat_t(t, 0.1));
             let p = polynomial::$blend_poly(t, a4, small, PQ_INV_P_SMALL, PQ_INV_P_LARGE);
@@ -423,6 +588,109 @@ pq_for!(
     linear_to_pq_x16,
     linear_to_pq_slice_x16_cfg,
     linear_to_pq_slice_x16,
+    f32x16,
+    F32x16Convert,
+    eval_blended_poly_x16,
+    16
+);
+
+#[cfg(any(
+    all(target_arch = "x86_64", target_feature = "sse2"),
+    target_arch = "aarch64",
+    target_arch = "wasm32"
+))]
+macro_rules! pq_u16_for {
+    (
+        $encode_clamped:ident,
+        $encode_u16_slice:ident,
+        $float:ident,
+        $backend:ident,
+        $blend_poly:ident,
+        $width:literal
+    ) => {
+        #[inline(always)]
+        fn $encode_clamped<T: $backend, const RGBA: bool>(t: T, v: $float<T>) -> $float<T> {
+            let floor = $float::splat_t(t, OETF_POLY_FLOOR);
+            let one = $float::splat_t(t, 1.0);
+            let a = polynomial::clamp_non_nan_bounds!($float, v, floor, one);
+            let a4 = a.fast_sqrt().fast_sqrt();
+            let small = a4.simd_lt($float::splat_t(t, 0.1));
+            let p = polynomial::$blend_poly(t, a4, small, PQ_INV_P_SMALL, PQ_INV_P_LARGE);
+            let q = polynomial::$blend_poly(t, a4, small, PQ_INV_Q_SMALL, PQ_INV_Q_LARGE);
+            let zero = $float::zero_t(t);
+            let positive = v.simd_gt(zero);
+            let clamped = (p / q).min_fast(one) & positive;
+            let mut result = $float::blend(v.simd_ge(one), one, clamped);
+            let mut dark_toe = positive & v.simd_lt(floor);
+            if RGBA {
+                dark_toe = dark_toe.with_rgba_alpha(zero);
+            }
+            if dark_toe.bitcast_to_i32().any_true() {
+                result = $float::from_array_t(
+                    t,
+                    linear_to_pq_int_fallback(v.to_array(), result.to_array()),
+                );
+            }
+            if RGBA {
+                let alpha = polynomial::clamp_zero_one!(v, zero, one);
+                result = result.with_rgba_alpha(alpha);
+            }
+            result
+        }
+
+        #[inline(always)]
+        pub(crate) fn $encode_u16_slice<T: $backend, const RGBA: bool>(
+            t: T,
+            input: &[f32],
+            output: &mut [u16],
+        ) {
+            const TRUNC: u32 = magetypes::numerics::IntConvert::new()
+                .trunc()
+                .in_range()
+                .bits();
+            let (in_chunks, in_rem) = input.as_chunks::<$width>();
+            let (out_chunks, out_rem) = output.as_chunks_mut::<$width>();
+            let scale = $float::splat_t(t, 65535.0);
+            let bias = $float::splat_t(t, 0.5);
+            for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
+                let pq = $encode_clamped::<T, RGBA>(t, $float::from_array_t(t, *inp));
+                *out = pq.mla(scale, bias).to_u16_with::<TRUNC>();
+            }
+            if !in_rem.is_empty() {
+                if RGBA {
+                    linear_to_pq_u16_rgba_scalar_slice(in_rem, out_rem);
+                } else {
+                    linear_to_pq_u16_scalar_slice(in_rem, out_rem);
+                }
+            }
+        }
+    };
+}
+
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm32"))]
+pq_u16_for!(
+    linear_to_pq_clamped_x4,
+    linear_to_pq_u16_slice_x4,
+    f32x4,
+    F32x4Convert,
+    eval_blended_poly_x4,
+    4
+);
+
+#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
+pq_u16_for!(
+    linear_to_pq_clamped_x8,
+    linear_to_pq_u16_slice_x8,
+    f32x8,
+    F32x8Convert,
+    eval_blended_poly_x8,
+    8
+);
+
+#[cfg(all(target_arch = "x86_64", target_feature = "sse2", feature = "avx512"))]
+pq_u16_for!(
+    linear_to_pq_clamped_x16,
+    linear_to_pq_u16_slice_x16,
     f32x16,
     F32x16Convert,
     eval_blended_poly_x16,

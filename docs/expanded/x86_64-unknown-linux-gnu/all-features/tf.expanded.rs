@@ -3,7 +3,7 @@
 // Target: x86_64-unknown-linux-gnu; preset: all-features; module: tf
 // Library features: alt, avx512, default, iec, precise-portable, std, transfer, unsafe_simd
 // Providers: archmage 0.9.33, archmage-macros 0.9.33, magetypes 0.9.33, magemath 0.1.1
-// Resolution lock SHA-256: ec56129cd114914165d57c73a235b76e0dcffd7e3d73296530859d85f609783e
+// Resolution lock SHA-256: 3d712277f10a4af8714a9c9ff0c600b782cc51f221d52454569db6be32ebd250
 // Baseline target features; RUSTFLAGS overrides cleared.
 
 /// Deprecated transfer-function compatibility module: sRGB, BT.709, PQ (ST 2084), HLG (ARIB STD-B67).
@@ -897,7 +897,7 @@ pub mod tf {
     pub(crate) mod hlg {
         //! HLG (ARIB STD-B67) transfer function (scalar + generic SIMD with const-generic rail ablation).
         use super::math;
-        use super::polynomial::{Mla, floor_zero, mla_scalar};
+        use super::polynomial::{Mla, floor_zero_int, mla_scalar};
         use magemath::SimdMath;
         const HLG_A: f32 = 0.17883277;
         pub(crate) const HLG_B: f32 = 0.28466892;
@@ -1055,7 +1055,11 @@ pub mod tf {
             let hlg_c = f32x4::splat_t(t, HLG_C);
             let hlg_inv_a_log2e = f32x4::splat_t(t, HLG_INV_A_LOG2E);
             let a = if false {
-                v & v.simd_gt(zero)
+                let bits = v.bitcast_to_i32();
+                let flip = i32x4::splat_t(t, i32::MIN);
+                let limit = i32x4::splat_t(t, (0x7f80_0000_u32 as i32) ^ i32::MIN);
+                let keep = (bits ^ flip).simd_le(limit);
+                (bits & keep).bitcast_to_f32()
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
@@ -1176,7 +1180,11 @@ pub mod tf {
             let a = if RAILS {
                 let zero = f32x4::zero_t(t);
                 if false {
-                    v & v.simd_gt(zero)
+                    let bits = v.bitcast_to_i32();
+                    let flip = i32x4::splat_t(t, i32::MIN);
+                    let limit = i32x4::splat_t(t, (0x7f80_0000_u32 as i32) ^ i32::MIN);
+                    let keep = (bits ^ flip).simd_le(limit);
+                    (bits & keep).bitcast_to_f32()
                 } else {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
@@ -1250,7 +1258,11 @@ pub mod tf {
             let hlg_c = f32x8::splat_t(t, HLG_C);
             let hlg_inv_a_log2e = f32x8::splat_t(t, HLG_INV_A_LOG2E);
             let a = if false {
-                v & v.simd_gt(zero)
+                let bits = v.bitcast_to_i32();
+                let flip = i32x8::splat_t(t, i32::MIN);
+                let limit = i32x8::splat_t(t, (0x7f80_0000_u32 as i32) ^ i32::MIN);
+                let keep = (bits ^ flip).simd_le(limit);
+                (bits & keep).bitcast_to_f32()
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
@@ -1380,7 +1392,11 @@ pub mod tf {
             let a = if RAILS {
                 let zero = f32x8::zero_t(t);
                 if false {
-                    v & v.simd_gt(zero)
+                    let bits = v.bitcast_to_i32();
+                    let flip = i32x8::splat_t(t, i32::MIN);
+                    let limit = i32x8::splat_t(t, (0x7f80_0000_u32 as i32) ^ i32::MIN);
+                    let keep = (bits ^ flip).simd_le(limit);
+                    (bits & keep).bitcast_to_f32()
                 } else {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
@@ -1460,7 +1476,11 @@ pub mod tf {
             let hlg_c = f32x16::splat_t(t, HLG_C);
             let hlg_inv_a_log2e = f32x16::splat_t(t, HLG_INV_A_LOG2E);
             let a = if false {
-                v & v.simd_gt(zero)
+                let bits = v.bitcast_to_i32();
+                let flip = i32x16::splat_t(t, i32::MIN);
+                let limit = i32x16::splat_t(t, (0x7f80_0000_u32 as i32) ^ i32::MIN);
+                let keep = (bits ^ flip).simd_le(limit);
+                (bits & keep).bitcast_to_f32()
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
@@ -1596,7 +1616,11 @@ pub mod tf {
             let a = if RAILS {
                 let zero = f32x16::zero_t(t);
                 if false {
-                    v & v.simd_gt(zero)
+                    let bits = v.bitcast_to_i32();
+                    let flip = i32x16::splat_t(t, i32::MIN);
+                    let limit = i32x16::splat_t(t, (0x7f80_0000_u32 as i32) ^ i32::MIN);
+                    let keep = (bits ^ flip).simd_le(limit);
+                    (bits & keep).bitcast_to_f32()
                 } else {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
@@ -2346,7 +2370,11 @@ pub mod tf {
             }
         }
         pub(crate) use crate::mlaf::hw_sqrt_f32 as fast_sqrt_f32;
+        #[allow(unused_imports)]
         pub(crate) use floor_zero;
+        pub(crate) use clamp_zero_one;
+        pub(crate) use clamp_non_nan_bounds;
+        pub(crate) use floor_zero_int;
         /// Multiply-add and hardware square-root in the kernels. Fused wherever that costs nothing or the
         /// scalar tier needs it, so every native tier gives the same bits. On WASM, `mul_add_fused` is
         /// software unless the engine fuses, so it stays relaxed there unless `precise-portable` asks for
@@ -2715,6 +2743,11 @@ pub mod tf {
             (((vp - C1).max(0.0) / (C2 - C3 * vp)).powf(1.0 / M1)) as f32
         }
         #[inline]
+        fn linear_to_pq_precise_f64(v: f32) -> f64 {
+            let vp = f64::from(v).powf(M1);
+            ((C1 + C2 * vp) / (1.0 + C3 * vp)).powf(M2)
+        }
+        #[inline]
         fn linear_to_pq_precise(v: f32) -> f32 {
             if v.is_nan() {
                 return v;
@@ -2725,8 +2758,180 @@ pub mod tf {
             if v >= 1.0 {
                 return 1.0;
             }
-            let vp = f64::from(v).powf(M1);
-            ((C1 + C2 * vp) / (1.0 + C3 * vp)).powf(M2) as f32
+            linear_to_pq_precise_f64(v) as f32
+        }
+        #[cold]
+        #[inline(never)]
+        fn linear_to_pq_u8_precise_cold(linear: f32) -> u8 {
+            let scaled = linear_to_pq_precise_f64(linear) * 255.0;
+            let floor = scaled as u8;
+            floor.saturating_add(u8::from(scaled - f64::from(floor) >= 0.5))
+        }
+        #[cold]
+        #[inline(never)]
+        fn linear_to_pq_u16_precise_cold(linear: f32) -> u16 {
+            let scaled = linear_to_pq_precise_f64(linear) * 65535.0;
+            let floor = scaled as u16;
+            floor.saturating_add(u16::from(scaled - f64::from(floor) >= 0.5))
+        }
+        /// Convert linear light normalized to 10,000 nits to a full-range 8-bit ST 2084
+        /// (PQ) code matching `f64` ST 2084 evaluation with single nearest-integer
+        /// rounding (ties upward).
+        ///
+        /// Uses the fast rational approximation away from quantization half-steps and
+        /// falls back to exact `f64` ST 2084 powers inside the proven error guard band
+        /// and dark toe (`< 1e-7`), matching direct `f64` evaluation across every `f32`
+        /// input. `NaN` and nonpositive inputs return `0`; inputs `>= 1.0` (including
+        /// `+infinity`) return `255`.
+        #[inline]
+        pub fn linear_to_pq_u8_precise(linear: f32) -> u8 {
+            if linear.is_nan() || linear <= 0.0 {
+                return 0;
+            }
+            if linear >= 1.0 {
+                return u8::MAX;
+            }
+            if linear < OETF_POLY_FLOOR {
+                return linear_to_pq_u8_precise_cold(linear);
+            }
+            let pq = linear_to_pq(linear);
+            let scaled = f64::from(pq) * 255.0;
+            let floor = scaled as u32;
+            let frac = scaled - f64::from(floor);
+            if (frac - 0.5).abs() < 0.00025 {
+                return linear_to_pq_u8_precise_cold(linear);
+            }
+            (floor + u32::from(frac >= 0.5)).min(u32::from(u8::MAX)) as u8
+        }
+        /// Convert linear light normalized to 10,000 nits to a full-range 16-bit
+        /// ST 2084 (PQ) code matching `f64` ST 2084 evaluation with single
+        /// nearest-integer rounding (ties upward).
+        ///
+        /// Uses the fast rational approximation away from quantization half-steps and
+        /// falls back to exact `f64` ST 2084 powers inside the proven error guard band
+        /// and dark toe (`< 1e-7`), matching direct `f64` evaluation across every `f32`
+        /// input. `NaN` and nonpositive inputs return `0`; inputs `>= 1.0` (including
+        /// `+infinity`) return `65535`.
+        #[inline]
+        pub fn linear_to_pq_u16_precise(linear: f32) -> u16 {
+            if linear.is_nan() || linear <= 0.0 {
+                return 0;
+            }
+            if linear >= 1.0 {
+                return u16::MAX;
+            }
+            if linear < OETF_POLY_FLOOR {
+                return linear_to_pq_u16_precise_cold(linear);
+            }
+            let pq = linear_to_pq(linear);
+            let eps = if linear < 0.00009999_f32 { 0.007_f64 } else { 0.050_f64 };
+            let scaled = f64::from(pq) * 65535.0;
+            let floor = scaled as u32;
+            let frac = scaled - f64::from(floor);
+            if (frac - 0.5).abs() < eps {
+                return linear_to_pq_u16_precise_cold(linear);
+            }
+            (floor + u32::from(frac >= 0.5)).min(u32::from(u16::MAX)) as u16
+        }
+        #[inline(always)]
+        pub(crate) fn linear_to_pq_u16_with_token<
+            T: magetypes::scalar::F32ScalarBackend,
+        >(token: T, v: f32) -> u16 {
+            if v.is_nan() || v <= 0.0 {
+                return 0;
+            }
+            if v >= 1.0 {
+                return u16::MAX;
+            }
+            let pq = linear_to_pq_with_token(token, v).min(1.0);
+            mla_scalar(token, pq, 65535.0, 0.5) as u16
+        }
+        #[inline(always)]
+        pub(crate) fn linear_alpha_u16_with_token<
+            T: magetypes::scalar::F32ScalarBackend,
+        >(token: T, a: f32) -> u16 {
+            let clamped = if a.is_nan() || a <= 0.0 { 0.0 } else { a.min(1.0) };
+            mla_scalar(token, clamped, 65535.0, 0.5) as u16
+        }
+        #[target_feature(
+            enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
+        )]
+        #[inline]
+        fn __attune_linear_to_pq_u16_scalar_v3(
+            token: ::archmage::X64V3Token,
+            v: f32,
+        ) -> u16 {
+            linear_to_pq_u16_with_token(token, v)
+        }
+        #[inline(always)]
+        #[allow(clippy::inline_always, dead_code)]
+        fn linear_to_pq_u16_scalar_v3_t(token: ::archmage::X64V3Token, v: f32) -> u16 {
+            unsafe { __attune_linear_to_pq_u16_scalar_v3(token, v) }
+        }
+        #[inline]
+        fn __attune_linear_to_pq_u16_scalar_scalar(
+            token: ::archmage::ScalarToken,
+            v: f32,
+        ) -> u16 {
+            linear_to_pq_u16_with_token(token, v)
+        }
+        #[inline(always)]
+        #[allow(clippy::inline_always, dead_code)]
+        fn linear_to_pq_u16_scalar_scalar_t(
+            token: ::archmage::ScalarToken,
+            v: f32,
+        ) -> u16 {
+            __attune_linear_to_pq_u16_scalar_scalar(token, v)
+        }
+        #[cold]
+        #[inline(never)]
+        pub(crate) fn linear_to_pq_u16_scalar_slice(input: &[f32], output: &mut [u16]) {
+            for (inp, out) in input.iter().zip(output.iter_mut()) {
+                *out = linear_to_pq_u16_with_token(archmage::ScalarToken, *inp);
+            }
+        }
+        #[cold]
+        #[inline(never)]
+        pub(crate) fn linear_to_pq_u16_rgba_scalar_slice(
+            input: &[f32],
+            output: &mut [u16],
+        ) {
+            for (src, dst) in input
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(output.as_chunks_mut::<4>().0.iter_mut())
+            {
+                dst[0] = linear_to_pq_u16_with_token(archmage::ScalarToken, src[0]);
+                dst[1] = linear_to_pq_u16_with_token(archmage::ScalarToken, src[1]);
+                dst[2] = linear_to_pq_u16_with_token(archmage::ScalarToken, src[2]);
+                dst[3] = linear_alpha_u16_with_token(archmage::ScalarToken, src[3]);
+            }
+        }
+        /// Convert linear light normalized to 10,000 nits to a full-range 16-bit
+        /// ST 2084 (PQ) code via rational polynomial.
+        ///
+        /// Perfect `0/65536` roundtrip with [`pq_to_linear`]; max ±1 level on
+        /// continuous inputs straddling a half-step (use
+        /// [`crate::precise::linear_to_pq_u16`] for exact `f64`-rounded tie-breaking).
+        /// `NaN` and nonpositive inputs return `0`; inputs `>= 1.0` return `65535`.
+        ///
+        /// Matches the corresponding lane of [`crate::default::linear_to_pq_u16_slice`].
+        #[inline]
+        pub fn linear_to_pq_u16(linear: f32) -> u16 {
+            {
+                '__attune_call_0: {
+                    {
+                        if let Some(__attune_proof) = <::archmage::X64V3Token as ::archmage::SimdToken>::summon() {
+                            break '__attune_call_0 linear_to_pq_u16_scalar_v3_t(
+                                __attune_proof,
+                                linear,
+                            );
+                        }
+                    }
+                    { linear_to_pq_u16_scalar_scalar_t(::archmage::ScalarToken, linear) }
+                }
+            }
         }
         /// Convert normalized ST 2084 signals to linear light normalized to 10,000 nits.
         /// Uses the reference formula with f64 intermediates throughout the range.
@@ -2827,6 +3032,19 @@ pub mod tf {
             }
             result
         }
+        #[cold]
+        #[inline(never)]
+        fn linear_to_pq_int_fallback<const N: usize>(
+            source: [f32; N],
+            mut result: [f32; N],
+        ) -> [f32; N] {
+            for (s, o) in source.into_iter().zip(&mut result) {
+                if 0.0 < s && s < OETF_POLY_FLOOR {
+                    *o = linear_to_pq_precise(s);
+                }
+            }
+            result
+        }
         #[inline(always)]
         fn pq_to_linear_poly_x4<T: F32x4Convert>(
             t: T,
@@ -2835,7 +3053,7 @@ pub mod tf {
             let floor = f32x4::splat_t(t, EOTF_POLY_FLOOR);
             let one = f32x4::splat_t(t, 1.0);
             let a = if false {
-                f32x4::blend(v.simd_gt(floor), v, floor).min_fast(one)
+                f32x4::blend(v.simd_gt(floor), v.min_fast(one), floor)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
@@ -2958,7 +3176,7 @@ pub mod tf {
             let floor = f32x4::splat_t(t, OETF_POLY_FLOOR);
             let one = f32x4::splat_t(t, 1.0);
             let a = if false {
-                f32x4::blend(v.simd_gt(floor), v, floor).min_fast(one)
+                f32x4::blend(v.simd_gt(floor), v.min_fast(one), floor)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
@@ -3081,7 +3299,7 @@ pub mod tf {
             let floor = f32x8::splat_t(t, EOTF_POLY_FLOOR);
             let one = f32x8::splat_t(t, 1.0);
             let a = if false {
-                f32x8::blend(v.simd_gt(floor), v, floor).min_fast(one)
+                f32x8::blend(v.simd_gt(floor), v.min_fast(one), floor)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
@@ -3204,7 +3422,7 @@ pub mod tf {
             let floor = f32x8::splat_t(t, OETF_POLY_FLOOR);
             let one = f32x8::splat_t(t, 1.0);
             let a = if false {
-                f32x8::blend(v.simd_gt(floor), v, floor).min_fast(one)
+                f32x8::blend(v.simd_gt(floor), v.min_fast(one), floor)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
@@ -3327,7 +3545,7 @@ pub mod tf {
             let floor = f32x16::splat_t(t, EOTF_POLY_FLOOR);
             let one = f32x16::splat_t(t, 1.0);
             let a = if false {
-                f32x16::blend(v.simd_gt(floor), v, floor).min_fast(one)
+                f32x16::blend(v.simd_gt(floor), v.min_fast(one), floor)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
@@ -3457,7 +3675,7 @@ pub mod tf {
             let floor = f32x16::splat_t(t, OETF_POLY_FLOOR);
             let one = f32x16::splat_t(t, 1.0);
             let a = if false {
-                f32x16::blend(v.simd_gt(floor), v, floor).min_fast(one)
+                f32x16::blend(v.simd_gt(floor), v.min_fast(one), floor)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
@@ -3578,6 +3796,180 @@ pub mod tf {
             values: &mut [f32],
         ) {
             linear_to_pq_slice_x16_cfg::<T, true>(t, values);
+        }
+        #[inline(always)]
+        fn linear_to_pq_clamped_x8<T: F32x8Convert, const RGBA: bool>(
+            t: T,
+            v: f32x8<T>,
+        ) -> f32x8<T> {
+            let floor = f32x8::splat_t(t, OETF_POLY_FLOOR);
+            let one = f32x8::splat_t(t, 1.0);
+            let a = if false {
+                f32x8::blend(v.simd_gt(floor), v.min_fast(one), floor)
+            } else {
+                const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                    .non_nan_rhs()
+                    .bits();
+                v.max_with::<NON_NAN_RHS>(floor).min_fast(one)
+            };
+            let a4 = a.fast_sqrt().fast_sqrt();
+            let small = a4.simd_lt(f32x8::splat_t(t, 0.1));
+            let p = polynomial::eval_blended_poly_x8(
+                t,
+                a4,
+                small,
+                PQ_INV_P_SMALL,
+                PQ_INV_P_LARGE,
+            );
+            let q = polynomial::eval_blended_poly_x8(
+                t,
+                a4,
+                small,
+                PQ_INV_Q_SMALL,
+                PQ_INV_Q_LARGE,
+            );
+            let zero = f32x8::zero_t(t);
+            let positive = v.simd_gt(zero);
+            let clamped = (p / q).min_fast(one) & positive;
+            let mut result = f32x8::blend(v.simd_ge(one), one, clamped);
+            let mut dark_toe = positive & v.simd_lt(floor);
+            if RGBA {
+                dark_toe = dark_toe.with_rgba_alpha(zero);
+            }
+            if dark_toe.bitcast_to_i32().any_true() {
+                result = f32x8::from_array_t(
+                    t,
+                    linear_to_pq_int_fallback(v.to_array(), result.to_array()),
+                );
+            }
+            if RGBA {
+                let alpha = if false {
+                    v.min_fast(one) & v.simd_gt(zero)
+                } else {
+                    const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                        .non_nan_rhs()
+                        .bits();
+                    v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                };
+                result = result.with_rgba_alpha(alpha);
+            }
+            result
+        }
+        #[inline(always)]
+        pub(crate) fn linear_to_pq_u16_slice_x8<T: F32x8Convert, const RGBA: bool>(
+            t: T,
+            input: &[f32],
+            output: &mut [u16],
+        ) {
+            const TRUNC: u32 = magetypes::numerics::IntConvert::new()
+                .trunc()
+                .in_range()
+                .bits();
+            let (in_chunks, in_rem) = input.as_chunks::<8>();
+            let (out_chunks, out_rem) = output.as_chunks_mut::<8>();
+            let scale = f32x8::splat_t(t, 65535.0);
+            let bias = f32x8::splat_t(t, 0.5);
+            for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
+                let pq = linear_to_pq_clamped_x8::<
+                    T,
+                    RGBA,
+                >(t, f32x8::from_array_t(t, *inp));
+                *out = pq.mla(scale, bias).to_u16_with::<TRUNC>();
+            }
+            if !in_rem.is_empty() {
+                if RGBA {
+                    linear_to_pq_u16_rgba_scalar_slice(in_rem, out_rem);
+                } else {
+                    linear_to_pq_u16_scalar_slice(in_rem, out_rem);
+                }
+            }
+        }
+        #[inline(always)]
+        fn linear_to_pq_clamped_x16<T: F32x16Convert, const RGBA: bool>(
+            t: T,
+            v: f32x16<T>,
+        ) -> f32x16<T> {
+            let floor = f32x16::splat_t(t, OETF_POLY_FLOOR);
+            let one = f32x16::splat_t(t, 1.0);
+            let a = if false {
+                f32x16::blend(v.simd_gt(floor), v.min_fast(one), floor)
+            } else {
+                const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                    .non_nan_rhs()
+                    .bits();
+                v.max_with::<NON_NAN_RHS>(floor).min_fast(one)
+            };
+            let a4 = a.fast_sqrt().fast_sqrt();
+            let small = a4.simd_lt(f32x16::splat_t(t, 0.1));
+            let p = polynomial::eval_blended_poly_x16(
+                t,
+                a4,
+                small,
+                PQ_INV_P_SMALL,
+                PQ_INV_P_LARGE,
+            );
+            let q = polynomial::eval_blended_poly_x16(
+                t,
+                a4,
+                small,
+                PQ_INV_Q_SMALL,
+                PQ_INV_Q_LARGE,
+            );
+            let zero = f32x16::zero_t(t);
+            let positive = v.simd_gt(zero);
+            let clamped = (p / q).min_fast(one) & positive;
+            let mut result = f32x16::blend(v.simd_ge(one), one, clamped);
+            let mut dark_toe = positive & v.simd_lt(floor);
+            if RGBA {
+                dark_toe = dark_toe.with_rgba_alpha(zero);
+            }
+            if dark_toe.bitcast_to_i32().any_true() {
+                result = f32x16::from_array_t(
+                    t,
+                    linear_to_pq_int_fallback(v.to_array(), result.to_array()),
+                );
+            }
+            if RGBA {
+                let alpha = if false {
+                    v.min_fast(one) & v.simd_gt(zero)
+                } else {
+                    const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                        .non_nan_rhs()
+                        .bits();
+                    v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                };
+                result = result.with_rgba_alpha(alpha);
+            }
+            result
+        }
+        #[inline(always)]
+        pub(crate) fn linear_to_pq_u16_slice_x16<T: F32x16Convert, const RGBA: bool>(
+            t: T,
+            input: &[f32],
+            output: &mut [u16],
+        ) {
+            const TRUNC: u32 = magetypes::numerics::IntConvert::new()
+                .trunc()
+                .in_range()
+                .bits();
+            let (in_chunks, in_rem) = input.as_chunks::<16>();
+            let (out_chunks, out_rem) = output.as_chunks_mut::<16>();
+            let scale = f32x16::splat_t(t, 65535.0);
+            let bias = f32x16::splat_t(t, 0.5);
+            for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
+                let pq = linear_to_pq_clamped_x16::<
+                    T,
+                    RGBA,
+                >(t, f32x16::from_array_t(t, *inp));
+                *out = pq.mla(scale, bias).to_u16_with::<TRUNC>();
+            }
+            if !in_rem.is_empty() {
+                if RGBA {
+                    linear_to_pq_u16_rgba_scalar_slice(in_rem, out_rem);
+                } else {
+                    linear_to_pq_u16_scalar_slice(in_rem, out_rem);
+                }
+            }
         }
     }
     pub(crate) mod srgb {

@@ -169,7 +169,7 @@ pub use crate::tf::bt709::{bt709_to_linear, linear_to_bt709};
 #[cfg(feature = "transfer")]
 pub use crate::tf::hlg::{hlg_to_linear, linear_to_hlg};
 #[cfg(feature = "transfer")]
-pub use crate::tf::pq::{linear_to_pq, pq_to_linear};
+pub use crate::tf::pq::{linear_to_pq, linear_to_pq_u16, pq_to_linear};
 
 /// Decode normalized ST 2084 PQ to linear light using the reference formula.
 /// Linear 1.0 represents 10,000 cd/m².
@@ -214,6 +214,8 @@ pub use crate::simd::{
     linear_to_hlg_slice,
     linear_to_pq_rgba_slice,
     linear_to_pq_slice,
+    linear_to_pq_u16_rgba_slice,
+    linear_to_pq_u16_slice,
     pq_to_linear_rgba_slice,
     pq_to_linear_slice,
 };

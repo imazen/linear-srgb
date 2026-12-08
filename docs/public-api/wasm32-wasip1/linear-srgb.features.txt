@@ -10,16 +10,16 @@
 ## summary
 #
 #   pub modules                                 1
-#   free functions                             34
+#   free functions                             39
 #
 # per-module pub lines:
 #   (root)                            1
-#   default                          20
+#   default                          23
 #   iec                               4
-#   precise                           2
+#   precise                           4
 #   tf                                8
 
-## items (25 lines)
+## items (29 lines)
 
 pub fn default::bt709_to_linear_rgba_slice(&mut [f32])
 pub fn default::bt709_to_linear_slice(&mut [f32])
@@ -31,6 +31,9 @@ pub fn default::linear_to_hlg_rgba_slice(&mut [f32])
 pub fn default::linear_to_hlg_slice(&mut [f32])
 pub fn default::linear_to_pq_rgba_slice(&mut [f32])
 pub fn default::linear_to_pq_slice(&mut [f32])
+pub fn default::linear_to_pq_u16(f32) -> u16 [also: precise]
+pub fn default::linear_to_pq_u16_rgba_slice(&[f32], &mut [u16])
+pub fn default::linear_to_pq_u16_slice(&[f32], &mut [u16])
 pub fn default::pq_to_linear_rgba_slice(&mut [f32])
 pub fn default::pq_to_linear_slice(&mut [f32])
 pub mod iec
@@ -38,6 +41,7 @@ pub fn iec::linear_to_srgb(f32) -> f32
 pub fn iec::linear_to_srgb_f64(f64) -> f64
 pub fn iec::srgb_to_linear(f32) -> f32
 pub fn iec::srgb_to_linear_f64(f64) -> f64
+pub fn precise::linear_to_pq_u8(f32) -> u8
 pub fn tf::bt709_to_linear(f32) -> f32 [also: default]
 pub fn tf::hlg_to_linear(f32) -> f32 [also: default]
 pub fn tf::linear_to_bt709(f32) -> f32 [also: default]

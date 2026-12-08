@@ -29,14 +29,14 @@ stub_linear_to_srgb_extended_slice:
 	ldr x8, [x8, :got_lo12:archmage::tokens::generated::arm::NEON_CACHE]
 	ldrb w8, [x8]
 	cmp w8, #1
-	b.eq .LBB15_10
+	b.eq .LBB17_10
 	cmp w8, #2
-	b.ne .LBB15_9
-.LBB15_2:
+	b.ne .LBB17_9
+.LBB17_2:
 	lsl x8, x19, #2
 	and x21, x19, #0x3
 	ands x23, x8, #0x7ffffffffffffff0
-	b.eq .LBB15_7
+	b.eq .LBB17_7
 	mov w8, #1115684864
 	mov w9, #20545
 	mvni v31.4s, #128, lsl #24
@@ -96,14 +96,14 @@ stub_linear_to_srgb_extended_slice:
 	stp q22, q21, [sp, #128]
 	stp q28, q27, [sp, #32]
 	stp q30, q29, [sp]
-.LBB15_4:
+.LBB17_4:
 	ldr q0, [x24]
 	fabs v1.4s, v0.4s
 	stur q0, [x29, #-32]
 	fcmgt v2.4s, v1.4s, v7.4s
 	addp d2, v2.2d
 	fmov x8, d2
-	cbnz x8, .LBB15_6
+	cbnz x8, .LBB17_6
 	fsqrt v2.4s, v1.4s
 	mov v3.16b, v18.16b
 	mov v5.16b, v19.16b
@@ -139,9 +139,9 @@ stub_linear_to_srgb_extended_slice:
 	subs x23, x23, #16
 	str q0, [x24]
 	mov x24, x8
-	b.ne .LBB15_4
-	b .LBB15_7
-.LBB15_6:
+	b.ne .LBB17_4
+	b .LBB17_7
+.LBB17_6:
 	sub x8, x29, #16
 	sub x0, x29, #32
 	mov x1, x22
@@ -160,10 +160,10 @@ stub_linear_to_srgb_extended_slice:
 	subs x23, x23, #16
 	str q0, [x24]
 	mov x24, x8
-	b.ne .LBB15_4
-.LBB15_7:
-	cbnz x21, .LBB15_11
-.LBB15_8:
+	b.ne .LBB17_4
+.LBB17_7:
+	cbnz x21, .LBB17_11
+.LBB17_8:
 	.cfi_def_cfa wsp, 368
 	ldp x20, x19, [sp, #352]
 	ldr x28, [sp, #304]
@@ -182,12 +182,12 @@ stub_linear_to_srgb_extended_slice:
 	.cfi_restore w30
 	.cfi_restore w29
 	ret
-.LBB15_9:
+.LBB17_9:
 	.cfi_restore_state
 	.cfi_remember_state
 	bl archmage::tokens::generated::arm::neon_detect
-	cbnz w0, .LBB15_2
-.LBB15_10:
+	cbnz w0, .LBB17_2
+.LBB17_10:
 	mov x0, x20
 	mov x1, x19
 	.cfi_def_cfa wsp, 368
@@ -208,7 +208,7 @@ stub_linear_to_srgb_extended_slice:
 	.cfi_restore w30
 	.cfi_restore w29
 	b linear_srgb::simd::linear_to_srgb_extended_slice_tier_scalar_t
-.LBB15_11:
+.LBB17_11:
 	.cfi_restore_state
 	and x8, x19, #0x1ffffffffffffffc
 	adrp x2, linear_srgb::kernels::float::x4::linear_to_srgb_extended_slice_cfg::slow::<archmage::tokens::generated::arm::NeonToken>
@@ -216,4 +216,4 @@ stub_linear_to_srgb_extended_slice:
 	add x0, x20, x8, lsl #2
 	mov x1, x21
 	bl linear_srgb::kernels::finish_tail_cold::<archmage::tokens::generated::arm::NeonToken, 4>
-	b .LBB15_8
+	b .LBB17_8

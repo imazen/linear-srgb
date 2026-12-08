@@ -9,7 +9,7 @@ It is written in safe Rust and supports `no_std`.
 
 ```toml
 [dependencies]
-linear-srgb = "0.6.14"
+linear-srgb = "0.6.15"
 ```
 
 ```rust
@@ -30,7 +30,10 @@ pixels unchanged. Use an
 
 Enable `features = ["transfer"]` for BT.709, PQ, and HLG.
 `linear_srgb::precise::pq_to_linear_precise_slice(&mut samples)` decodes
-normalized PQ values to linear light, where 1.0 represents 10,000 nits. The
+normalized PQ values to linear light, where 1.0 represents 10,000 nits. For
+integer PQ encoding, use `default::linear_to_pq_u16*` (fast SIMD slices and
+single-pass RGBA with `0/65,536` roundtrip) or `precise::linear_to_pq_{u8,u16}`
+(exact `f64` ST 2084 tie-breaking). The
 `precise-portable` feature requests the native fused rounding policy on WASM.
 
 Version 0.6.13 deprecates `tokens`, `tf`, and the legacy compatibility

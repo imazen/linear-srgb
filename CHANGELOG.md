@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+## [0.6.15] - 2026-12-08
+
+Adds fast SIMD and exact `f64`-rounded PQ (ST 2084) integer encoders under
+`transfer` and fixes an AArch64 LLVM 22 signalling-NaN clamp miscompilation.
+
+### Added
+
+- **Fast 16-bit PQ integer encoders (`transfer` feature):**
+  `default::linear_to_pq_u16`, `default::linear_to_pq_u16_slice`, and
+  `default::linear_to_pq_u16_rgba_slice`. Encode normalized linear light
+  (`1.0` = 10,000 nits) to full-range `u16` ST 2084 codes via rational
+  polynomial with exact `0/65,536` roundtrip against `pq_to_linear*`,
+  scalar/slice bit parity, and single-pass SIMD RGBA linear alpha
+  quantization.
+- **Exact `f64`-rounded PQ integer scalars (`transfer` feature):**
+  `precise::linear_to_pq_u8` and `precise::linear_to_pq_u16`. Match direct
+  `f64` ST 2084 evaluation with single nearest-integer rounding (ties upward)
+  across every `f32` input, using the fast rational polynomial outside a
+  proven error guard band around half-steps and falling back to `f64` ST 2084
+  powers only inside the guard band and dark toe (`< 1e-7`).
+
+### Fixed
+
+- **AArch64 LLVM 22 (`rustc 1.96.0`) signalling-NaN clamp (#42):** Rewrote
+  AArch64 NEON `[0, 1]` and `[lo, hi]` clamps (`clamp_zero_one`,
+  `clamp_non_nan_bounds`, and HLG `floor_zero_int`) so LLVM 22 cannot fold
+  them into `fmaxnm` (which quiets sNaNs to qNaN instead of clamping to the
+  bound). Keeps a 3-cycle NEON critical path (`fminnm` ‖ `fcmgt` → `and`) and
+  preserves zero diffs on all x86, ARM64, and WASM numerical goldens.
+
 ## [0.6.14] - 2026-12-02
 
 Caller-written scalar sRGB tails now agree bit for bit with the corresponding
