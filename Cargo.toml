@@ -112,6 +112,10 @@ required-features = ["std", "transfer"]
 name = "tier_parity"
 required-features = ["transfer"]
 
+[[test]]
+name = "pq_quantize_precise"
+required-features = ["transfer"]
+
 [[bench]]
 name = "benchmarks"
 harness = false

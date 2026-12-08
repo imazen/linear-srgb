@@ -23,7 +23,7 @@ use crate::tf::polynomial::Mla;
 // for the macros to resolve.
 #[allow(unused_imports)] // Some tokens are only live in cfg'd-out tier wrappers.
 use archmage::{
-    NeonToken, ScalarToken, Wasm128Token, X64V3Token, X64V4Token, arcane, incant, rite,
+    NeonToken, ScalarToken, SimdToken, Wasm128Token, X64V3Token, X64V4Token, arcane, incant, rite,
 };
 use archmage::{attune, attuned};
 
@@ -2767,6 +2767,90 @@ tf_rgba_slice_dispatcher! {
     pub = linear_to_hlg_rgba_slice,
     plain = linear_to_hlg_slice,
     doc = "Convert linear RGBA f32 values to HLG (ARIB STD-B67) signal in-place, preserving alpha.",
+}
+
+// ============================================================================
+// PQ (ST 2084) 16-bit integer encode slices (plain + RGBA)
+// ============================================================================
+
+#[cfg(feature = "transfer")]
+#[inline]
+fn dispatch_linear_to_pq_u16<const RGBA: bool>(input: &[f32], output: &mut [u16]) {
+    #[cfg(all(target_arch = "x86_64", target_feature = "sse2", feature = "avx512"))]
+    if let Some(t) = X64V4Token::summon() {
+        #[arcane]
+        fn run_v4<const RGBA: bool>(t: X64V4Token, input: &[f32], output: &mut [u16]) {
+            crate::tf::pq::linear_to_pq_u16_slice_x16::<_, RGBA>(t, input, output);
+        }
+        return run_v4::<RGBA>(t, input, output);
+    }
+    #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
+    if let Some(t) = X64V3Token::summon() {
+        #[arcane]
+        fn run_v3<const RGBA: bool>(t: X64V3Token, input: &[f32], output: &mut [u16]) {
+            crate::tf::pq::linear_to_pq_u16_slice_x8::<_, RGBA>(t, input, output);
+        }
+        return run_v3::<RGBA>(t, input, output);
+    }
+    #[cfg(target_arch = "aarch64")]
+    if let Some(t) = NeonToken::summon() {
+        #[arcane]
+        fn run_neon<const RGBA: bool>(t: NeonToken, input: &[f32], output: &mut [u16]) {
+            crate::tf::pq::linear_to_pq_u16_slice_x4::<_, RGBA>(t, input, output);
+        }
+        return run_neon::<RGBA>(t, input, output);
+    }
+    #[cfg(target_arch = "wasm32")]
+    if let Some(t) = Wasm128Token::summon() {
+        #[arcane]
+        fn run_wasm128<const RGBA: bool>(t: Wasm128Token, input: &[f32], output: &mut [u16]) {
+            crate::tf::pq::linear_to_pq_u16_slice_x4::<_, RGBA>(t, input, output);
+        }
+        return run_wasm128::<RGBA>(t, input, output);
+    }
+    if RGBA {
+        crate::tf::pq::linear_to_pq_u16_rgba_scalar_slice(input, output);
+    } else {
+        crate::tf::pq::linear_to_pq_u16_scalar_slice(input, output);
+    }
+}
+
+/// Convert linear f32 values normalized to 10,000 nits to full-range 16-bit
+/// ST 2084 (PQ) codes via rational polynomial.
+///
+/// Perfect `0/65536` roundtrip with [`pq_to_linear_slice`]. `NaN` and
+/// nonpositive inputs encode to `0`; inputs `>= 1.0` encode to `65535`.
+/// Applies PQ to every element — use [`linear_to_pq_u16_rgba_slice`] for
+/// RGBA data with linear alpha.
+///
+/// Uses AVX-512 (16-wide), AVX2+FMA (8-wide), NEON (4-wide), WASM SIMD128
+/// (4-wide), or scalar depending on CPU.
+///
+/// # Panics
+/// Panics if `input.len() != output.len()`.
+#[cfg(feature = "transfer")]
+#[inline]
+pub fn linear_to_pq_u16_slice(input: &[f32], output: &mut [u16]) {
+    assert_eq!(input.len(), output.len());
+    dispatch_linear_to_pq_u16::<false>(input, output);
+}
+
+/// Convert linear RGBA f32 values normalized to 10,000 nits to full-range
+/// 16-bit ST 2084 (PQ) codes, quantizing alpha linearly in a single SIMD pass.
+///
+/// RGB channels are encoded via PQ rational polynomial; every 4th (alpha)
+/// channel is linearly clamped to `[0.0, 1.0]` and quantized as
+/// `(a * 65535.0 + 0.5) as u16`. Incomplete trailing elements (`len % 4`) are
+/// ignored.
+///
+/// # Panics
+/// Panics if `input.len() != output.len()`.
+#[cfg(feature = "transfer")]
+#[inline]
+pub fn linear_to_pq_u16_rgba_slice(input: &[f32], output: &mut [u16]) {
+    assert_eq!(input.len(), output.len());
+    let len = input.len() / 4 * 4;
+    dispatch_linear_to_pq_u16::<true>(&input[..len], &mut output[..len]);
 }
 
 // ============================================================================
