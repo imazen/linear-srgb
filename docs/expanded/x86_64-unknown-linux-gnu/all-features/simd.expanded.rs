@@ -3,7 +3,7 @@
 // Target: x86_64-unknown-linux-gnu; preset: all-features; module: simd
 // Library features: alt, avx512, default, iec, precise-portable, std, transfer, unsafe_simd
 // Providers: archmage 0.9.33, archmage-macros 0.9.33, magetypes 0.9.33, magemath 0.1.1
-// Resolution lock SHA-256: ec56129cd114914165d57c73a235b76e0dcffd7e3d73296530859d85f609783e
+// Resolution lock SHA-256: 3d712277f10a4af8714a9c9ff0c600b782cc51f221d52454569db6be32ebd250
 // Baseline target features; RUSTFLAGS overrides cleared.
 
 #[allow(deprecated)]
@@ -26,8 +26,8 @@ pub(crate) mod simd {
     use crate::tf::polynomial::Mla;
     #[allow(unused_imports)]
     use archmage::{
-        NeonToken, ScalarToken, Wasm128Token, X64V3Token, X64V4Token, arcane, incant,
-        rite,
+        NeonToken, ScalarToken, SimdToken, Wasm128Token, X64V3Token, X64V4Token, arcane,
+        incant, rite,
     };
     use archmage::{attune, attuned};
     use crate::kernels::float::x16::{linear_to_srgb_vector, srgb_to_linear_vector};
@@ -1929,14 +1929,13 @@ pub(crate) mod simd {
             for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
                 let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
                 let clamped = if false {
-                    v & v.simd_gt(zero)
+                    v.min_fast(one) & v.simd_gt(zero)
                 } else {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();
-                    v.max_with::<NON_NAN_RHS>(zero)
-                }
-                    .min_fast(one);
+                    v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                };
                 let idx_f = clamped.mla(scale, bias);
                 let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
                 out[0] = lut[idx_i[0] as u32 as usize];
@@ -1959,14 +1958,13 @@ pub(crate) mod simd {
         for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
             let v = f32x16::from_array_t(token, *inp);
             let clamped = if false {
-                v & v.simd_gt(zero)
+                v.min_fast(one) & v.simd_gt(zero)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
                     .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
+                v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+            };
             let idx_f = clamped.mla(scale, bias);
             let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
             for i in 0..16 {
@@ -2014,14 +2012,13 @@ pub(crate) mod simd {
             for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
                 let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
                 let clamped = if false {
-                    v & v.simd_gt(zero)
+                    v.min_fast(one) & v.simd_gt(zero)
                 } else {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();
-                    v.max_with::<NON_NAN_RHS>(zero)
-                }
-                    .min_fast(one);
+                    v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                };
                 let idx_f = clamped.mla(scale, bias);
                 let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
                 out[0] = lut[idx_i[0] as u32 as usize];
@@ -2044,14 +2041,13 @@ pub(crate) mod simd {
         for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
             let v = f32x16::from_array_t(token, *inp);
             let clamped = if false {
-                v & v.simd_gt(zero)
+                v.min_fast(one) & v.simd_gt(zero)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
                     .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
+                v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+            };
             let idx_f = clamped.mla(scale, bias);
             let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
             for i in 0..16 {
@@ -2094,14 +2090,13 @@ pub(crate) mod simd {
             for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
                 let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
                 let clamped = if false {
-                    v & v.simd_gt(zero)
+                    v.min_fast(one) & v.simd_gt(zero)
                 } else {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();
-                    v.max_with::<NON_NAN_RHS>(zero)
-                }
-                    .min_fast(one);
+                    v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                };
                 let idx_f = clamped.mla(scale, bias);
                 let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
                 out[0] = lut[idx_i[0] as u32 as usize];
@@ -2124,14 +2119,13 @@ pub(crate) mod simd {
         for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
             let v = f32x16::from_array_t(token, *inp);
             let clamped = if false {
-                v & v.simd_gt(zero)
+                v.min_fast(one) & v.simd_gt(zero)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
                     .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
+                v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+            };
             let idx_f = clamped.mla(scale, bias);
             let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
             for i in 0..16 {
@@ -2851,14 +2845,13 @@ pub(crate) mod simd {
             for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
                 let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
                 let clamped = if false {
-                    v & v.simd_gt(zero)
+                    v.min_fast(one) & v.simd_gt(zero)
                 } else {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();
-                    v.max_with::<NON_NAN_RHS>(zero)
-                }
-                    .min_fast(one);
+                    v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                };
                 let idx_f = clamped.fast_sqrt().mla(scale, bias);
                 let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
                 out[0] = lut[(idx_i[0] as u32 as usize).min(max_idx)];
@@ -2880,14 +2873,13 @@ pub(crate) mod simd {
         for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
             let v = f32x16::from_array_t(token, *inp);
             let clamped = if false {
-                v & v.simd_gt(zero)
+                v.min_fast(one) & v.simd_gt(zero)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
                     .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
+                v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+            };
             let idx_f = clamped.fast_sqrt().mla(scale, bias);
             let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
             for i in 0..16 {
@@ -2938,14 +2930,13 @@ pub(crate) mod simd {
             for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
                 let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
                 let clamped = if false {
-                    v & v.simd_gt(zero)
+                    v.min_fast(one) & v.simd_gt(zero)
                 } else {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();
-                    v.max_with::<NON_NAN_RHS>(zero)
-                }
-                    .min_fast(one);
+                    v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                };
                 let idx_f = clamped.fast_sqrt().mla(scale, bias);
                 let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
                 out[0] = lut[(idx_i[0] as u32 as usize).min(max_idx)];
@@ -2967,14 +2958,13 @@ pub(crate) mod simd {
         for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
             let v = f32x16::from_array_t(token, *inp);
             let clamped = if false {
-                v & v.simd_gt(zero)
+                v.min_fast(one) & v.simd_gt(zero)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
                     .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
+                v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+            };
             let idx_f = clamped.fast_sqrt().mla(scale, bias);
             let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
             for i in 0..16 {
@@ -3020,14 +3010,13 @@ pub(crate) mod simd {
             for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
                 let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
                 let clamped = if false {
-                    v & v.simd_gt(zero)
+                    v.min_fast(one) & v.simd_gt(zero)
                 } else {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();
-                    v.max_with::<NON_NAN_RHS>(zero)
-                }
-                    .min_fast(one);
+                    v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                };
                 let idx_f = clamped.fast_sqrt().mla(scale, bias);
                 let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
                 out[0] = lut[(idx_i[0] as u32 as usize).min(max_idx)];
@@ -3049,14 +3038,13 @@ pub(crate) mod simd {
         for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
             let v = f32x16::from_array_t(token, *inp);
             let clamped = if false {
-                v & v.simd_gt(zero)
+                v.min_fast(one) & v.simd_gt(zero)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
                     .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
+                v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+            };
             let idx_f = clamped.fast_sqrt().mla(scale, bias);
             let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
             for i in 0..16 {
@@ -3356,14 +3344,13 @@ pub(crate) mod simd {
             {
                 let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
                 let clamped = if false {
-                    v & v.simd_gt(zero)
+                    v.min_fast(one) & v.simd_gt(zero)
                 } else {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();
-                    v.max_with::<NON_NAN_RHS>(zero)
-                }
-                    .min_fast(one);
+                    v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                };
                 let idx_f = clamped.mla(scale, bias);
                 let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
                 out[0] = lut[idx_i[0] as u32 as usize];
@@ -3383,14 +3370,13 @@ pub(crate) mod simd {
         for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
             let v = f32x16::load_t(token, inp);
             let clamped = if false {
-                v & v.simd_gt(zero)
+                v.min_fast(one) & v.simd_gt(zero)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
                     .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
+                v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+            };
             let idx_f = clamped.mla(scale, bias);
             let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
             let alphas = token.quantize_alpha_rgba16(v);
@@ -3446,14 +3432,13 @@ pub(crate) mod simd {
             {
                 let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
                 let clamped = if false {
-                    v & v.simd_gt(zero)
+                    v.min_fast(one) & v.simd_gt(zero)
                 } else {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();
-                    v.max_with::<NON_NAN_RHS>(zero)
-                }
-                    .min_fast(one);
+                    v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                };
                 let idx_f = clamped.mla(scale, bias);
                 let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
                 out[0] = lut[idx_i[0] as u32 as usize];
@@ -3473,14 +3458,13 @@ pub(crate) mod simd {
         for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
             let v = f32x16::load_t(token, inp);
             let clamped = if false {
-                v & v.simd_gt(zero)
+                v.min_fast(one) & v.simd_gt(zero)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
                     .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
+                v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+            };
             let idx_f = clamped.mla(scale, bias);
             let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
             let alphas = token.quantize_alpha_rgba16(v);
@@ -3531,14 +3515,13 @@ pub(crate) mod simd {
             {
                 let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
                 let clamped = if false {
-                    v & v.simd_gt(zero)
+                    v.min_fast(one) & v.simd_gt(zero)
                 } else {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();
-                    v.max_with::<NON_NAN_RHS>(zero)
-                }
-                    .min_fast(one);
+                    v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                };
                 let idx_f = clamped.mla(scale, bias);
                 let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
                 out[0] = lut[idx_i[0] as u32 as usize];
@@ -3558,14 +3541,13 @@ pub(crate) mod simd {
         for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
             let v = f32x16::load_t(token, inp);
             let clamped = if false {
-                v & v.simd_gt(zero)
+                v.min_fast(one) & v.simd_gt(zero)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
                     .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
+                v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+            };
             let idx_f = clamped.mla(scale, bias);
             let idx_i = (idx_f.to_i32_with::<TRUNC>() & mask).to_array();
             let alphas = token.quantize_alpha_rgba16(v);
@@ -4223,14 +4205,13 @@ pub(crate) mod simd {
             {
                 let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
                 let clamped = if false {
-                    v & v.simd_gt(zero)
+                    v.min_fast(one) & v.simd_gt(zero)
                 } else {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();
-                    v.max_with::<NON_NAN_RHS>(zero)
-                }
-                    .min_fast(one);
+                    v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                };
                 let idx_f = clamped.fast_sqrt().mla(scale, bias);
                 let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
                 out[0] = lut[(idx_i[0] as u32 as usize).min(max_idx)];
@@ -4249,14 +4230,13 @@ pub(crate) mod simd {
         for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
             let v = f32x16::from_array_t(token, *inp);
             let clamped = if false {
-                v & v.simd_gt(zero)
+                v.min_fast(one) & v.simd_gt(zero)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
                     .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
+                v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+            };
             let idx_f = clamped.fast_sqrt().mla(scale, bias);
             let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
             for px in 0..4 {
@@ -4317,14 +4297,13 @@ pub(crate) mod simd {
             {
                 let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
                 let clamped = if false {
-                    v & v.simd_gt(zero)
+                    v.min_fast(one) & v.simd_gt(zero)
                 } else {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();
-                    v.max_with::<NON_NAN_RHS>(zero)
-                }
-                    .min_fast(one);
+                    v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                };
                 let idx_f = clamped.fast_sqrt().mla(scale, bias);
                 let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
                 out[0] = lut[(idx_i[0] as u32 as usize).min(max_idx)];
@@ -4343,14 +4322,13 @@ pub(crate) mod simd {
         for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
             let v = f32x16::from_array_t(token, *inp);
             let clamped = if false {
-                v & v.simd_gt(zero)
+                v.min_fast(one) & v.simd_gt(zero)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
                     .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
+                v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+            };
             let idx_f = clamped.fast_sqrt().mla(scale, bias);
             let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
             for px in 0..4 {
@@ -4406,14 +4384,13 @@ pub(crate) mod simd {
             {
                 let v = magetypes::simd::generic::f32x4::from_array_t(token, *inp);
                 let clamped = if false {
-                    v & v.simd_gt(zero)
+                    v.min_fast(one) & v.simd_gt(zero)
                 } else {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();
-                    v.max_with::<NON_NAN_RHS>(zero)
-                }
-                    .min_fast(one);
+                    v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                };
                 let idx_f = clamped.fast_sqrt().mla(scale, bias);
                 let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
                 out[0] = lut[(idx_i[0] as u32 as usize).min(max_idx)];
@@ -4432,14 +4409,13 @@ pub(crate) mod simd {
         for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
             let v = f32x16::from_array_t(token, *inp);
             let clamped = if false {
-                v & v.simd_gt(zero)
+                v.min_fast(one) & v.simd_gt(zero)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
                     .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
+                v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+            };
             let idx_f = clamped.fast_sqrt().mla(scale, bias);
             let idx_i = idx_f.to_i32_with::<TRUNC>().to_array();
             for px in 0..4 {
@@ -7466,5 +7442,123 @@ pub(crate) mod simd {
                 px[3] = alpha[i];
             }
         }
+    }
+    #[inline]
+    fn dispatch_linear_to_pq_u16<const RGBA: bool>(input: &[f32], output: &mut [u16]) {
+        if let Some(t) = X64V4Token::summon() {
+            #[doc(hidden)]
+            #[target_feature(
+                enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
+            )]
+            #[inline]
+            fn __arcane_run_v4<const RGBA: bool>(
+                t: X64V4Token,
+                input: &[f32],
+                output: &mut [u16],
+            ) {
+                crate::tf::pq::linear_to_pq_u16_slice_x16::<_, RGBA>(t, input, output);
+            }
+            #[inline(always)]
+            fn run_v4<const RGBA: bool>(
+                t: X64V4Token,
+                input: &[f32],
+                output: &mut [u16],
+            ) {
+                let _: () = <X64V4Token>::__ARCHMAGE_ASSERT_TIER_FE1B900C;
+                unsafe { __arcane_run_v4::<RGBA>(t, input, output) }
+            }
+            return run_v4::<RGBA>(t, input, output);
+        }
+        if let Some(t) = X64V3Token::summon() {
+            #[doc(hidden)]
+            #[target_feature(
+                enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
+            )]
+            #[inline]
+            fn __arcane_run_v3<const RGBA: bool>(
+                t: X64V3Token,
+                input: &[f32],
+                output: &mut [u16],
+            ) {
+                crate::tf::pq::linear_to_pq_u16_slice_x8::<_, RGBA>(t, input, output);
+            }
+            #[inline(always)]
+            fn run_v3<const RGBA: bool>(
+                t: X64V3Token,
+                input: &[f32],
+                output: &mut [u16],
+            ) {
+                let _: () = <X64V3Token>::__ARCHMAGE_ASSERT_TIER_F38B284B;
+                unsafe { __arcane_run_v3::<RGBA>(t, input, output) }
+            }
+            return run_v3::<RGBA>(t, input, output);
+        }
+        if RGBA {
+            crate::tf::pq::linear_to_pq_u16_rgba_scalar_slice(input, output);
+        } else {
+            crate::tf::pq::linear_to_pq_u16_scalar_slice(input, output);
+        }
+    }
+    /// Convert linear f32 values normalized to 10,000 nits to full-range 16-bit
+    /// ST 2084 (PQ) codes via rational polynomial.
+    ///
+    /// Perfect `0/65536` roundtrip with [`pq_to_linear_slice`]. `NaN` and
+    /// nonpositive inputs encode to `0`; inputs `>= 1.0` encode to `65535`.
+    /// Applies PQ to every element — use [`linear_to_pq_u16_rgba_slice`] for
+    /// RGBA data with linear alpha.
+    ///
+    /// Uses AVX-512 (16-wide), AVX2+FMA (8-wide), NEON (4-wide), WASM SIMD128
+    /// (4-wide), or scalar depending on CPU.
+    ///
+    /// # Panics
+    /// Panics if `input.len() != output.len()`.
+    #[inline]
+    pub fn linear_to_pq_u16_slice(input: &[f32], output: &mut [u16]) {
+        {
+            match (&input.len(), &output.len()) {
+                (left_val, right_val) => {
+                    if !(*left_val == *right_val) {
+                        let kind = ::core::panicking::AssertKind::Eq;
+                        ::core::panicking::assert_failed(
+                            kind,
+                            &*left_val,
+                            &*right_val,
+                            ::core::option::Option::None,
+                        );
+                    }
+                }
+            }
+        };
+        dispatch_linear_to_pq_u16::<false>(input, output);
+    }
+    /// Convert linear RGBA f32 values normalized to 10,000 nits to full-range
+    /// 16-bit ST 2084 (PQ) codes, quantizing alpha linearly in a single SIMD pass.
+    ///
+    /// RGB channels are encoded via PQ rational polynomial; every 4th (alpha)
+    /// channel is linearly clamped to `[0.0, 1.0]` and quantized as
+    /// `(a * 65535.0 + 0.5) as u16`. Incomplete trailing elements (`len % 4`) are
+    /// ignored.
+    ///
+    /// # Panics
+    /// Panics if `input.len() != output.len()`.
+    #[inline]
+    pub fn linear_to_pq_u16_rgba_slice(input: &[f32], output: &mut [u16]) {
+        {
+            match (&input.len(), &output.len()) {
+                (left_val, right_val) => {
+                    if !(*left_val == *right_val) {
+                        let kind = ::core::panicking::AssertKind::Eq;
+                        ::core::panicking::assert_failed(
+                            kind,
+                            &*left_val,
+                            &*right_val,
+                            ::core::option::Option::None,
+                        );
+                    }
+                }
+            }
+        };
+        let len = input.len() / 4 * 4;
+        dispatch_linear_to_pq_u16::<true>(&input[..len], &mut output[..len]);
     }
 }

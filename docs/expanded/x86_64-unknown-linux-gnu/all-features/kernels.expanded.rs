@@ -3,7 +3,7 @@
 // Target: x86_64-unknown-linux-gnu; preset: all-features; module: kernels
 // Library features: alt, avx512, default, iec, precise-portable, std, transfer, unsafe_simd
 // Providers: archmage 0.9.33, archmage-macros 0.9.33, magetypes 0.9.33, magemath 0.1.1
-// Resolution lock SHA-256: ec56129cd114914165d57c73a235b76e0dcffd7e3d73296530859d85f609783e
+// Resolution lock SHA-256: 3d712277f10a4af8714a9c9ff0c600b782cc51f221d52454569db6be32ebd250
 // Baseline target features; RUSTFLAGS overrides cleared.
 
 #[allow(deprecated)]
@@ -169,17 +169,26 @@ mod kernels {
             ) -> f32x4<T> {
                 use crate::rational_poly::{S2L_P, S2L_Q};
                 let one = f32x4::<T>::splat_t(token, 1.0);
-                let x = if (CFG & cfg::CLAMP_LO) != 0 {
+                let x = if (CFG & cfg::CLAMP_LO) != 0 && (CFG & cfg::CLAMP_HI) != 0 {
                     let zero = f32x4::<T>::zero_t(token);
-                    let lo = if false {
+                    if false {
+                        v.min_fast(one) & v.simd_gt(zero)
+                    } else {
+                        const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                            .non_nan_rhs()
+                            .bits();
+                        v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                    }
+                } else if (CFG & cfg::CLAMP_LO) != 0 {
+                    let zero = f32x4::<T>::zero_t(token);
+                    if false {
                         v & v.simd_gt(zero)
                     } else {
                         const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                             .non_nan_rhs()
                             .bits();
                         v.max_with::<NON_NAN_RHS>(zero)
-                    };
-                    if (CFG & cfg::CLAMP_HI) != 0 { lo.min_fast(one) } else { lo }
+                    }
                 } else if (CFG & cfg::CLAMP_HI) != 0 {
                     v.min_fast(one)
                 } else {
@@ -280,17 +289,27 @@ mod kernels {
             ) -> f32x4<T> {
                 use crate::rational_poly::{L2S_P, L2S_Q};
                 let one = f32x4::<T>::splat_t(token, 1.0);
-                let clamped = if (CFG & cfg::CLAMP_LO) != 0 {
+                let clamped = if (CFG & cfg::CLAMP_LO) != 0 && (CFG & cfg::CLAMP_HI) != 0
+                {
                     let zero = f32x4::<T>::zero_t(token);
-                    let lo = if false {
+                    if false {
+                        v.min_fast(one) & v.simd_gt(zero)
+                    } else {
+                        const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                            .non_nan_rhs()
+                            .bits();
+                        v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                    }
+                } else if (CFG & cfg::CLAMP_LO) != 0 {
+                    let zero = f32x4::<T>::zero_t(token);
+                    if false {
                         v & v.simd_gt(zero)
                     } else {
                         const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                             .non_nan_rhs()
                             .bits();
                         v.max_with::<NON_NAN_RHS>(zero)
-                    };
-                    if (CFG & cfg::CLAMP_HI) != 0 { lo.min_fast(one) } else { lo }
+                    }
                 } else if (CFG & cfg::CLAMP_HI) != 0 {
                     v.min_fast(one)
                 } else {
@@ -787,17 +806,26 @@ mod kernels {
             ) -> f32x8<T> {
                 use crate::rational_poly::{S2L_P, S2L_Q};
                 let one = f32x8::<T>::splat_t(token, 1.0);
-                let x = if (CFG & cfg::CLAMP_LO) != 0 {
+                let x = if (CFG & cfg::CLAMP_LO) != 0 && (CFG & cfg::CLAMP_HI) != 0 {
                     let zero = f32x8::<T>::zero_t(token);
-                    let lo = if false {
+                    if false {
+                        v.min_fast(one) & v.simd_gt(zero)
+                    } else {
+                        const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                            .non_nan_rhs()
+                            .bits();
+                        v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                    }
+                } else if (CFG & cfg::CLAMP_LO) != 0 {
+                    let zero = f32x8::<T>::zero_t(token);
+                    if false {
                         v & v.simd_gt(zero)
                     } else {
                         const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                             .non_nan_rhs()
                             .bits();
                         v.max_with::<NON_NAN_RHS>(zero)
-                    };
-                    if (CFG & cfg::CLAMP_HI) != 0 { lo.min_fast(one) } else { lo }
+                    }
                 } else if (CFG & cfg::CLAMP_HI) != 0 {
                     v.min_fast(one)
                 } else {
@@ -898,17 +926,27 @@ mod kernels {
             ) -> f32x8<T> {
                 use crate::rational_poly::{L2S_P, L2S_Q};
                 let one = f32x8::<T>::splat_t(token, 1.0);
-                let clamped = if (CFG & cfg::CLAMP_LO) != 0 {
+                let clamped = if (CFG & cfg::CLAMP_LO) != 0 && (CFG & cfg::CLAMP_HI) != 0
+                {
                     let zero = f32x8::<T>::zero_t(token);
-                    let lo = if false {
+                    if false {
+                        v.min_fast(one) & v.simd_gt(zero)
+                    } else {
+                        const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                            .non_nan_rhs()
+                            .bits();
+                        v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                    }
+                } else if (CFG & cfg::CLAMP_LO) != 0 {
+                    let zero = f32x8::<T>::zero_t(token);
+                    if false {
                         v & v.simd_gt(zero)
                     } else {
                         const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                             .non_nan_rhs()
                             .bits();
                         v.max_with::<NON_NAN_RHS>(zero)
-                    };
-                    if (CFG & cfg::CLAMP_HI) != 0 { lo.min_fast(one) } else { lo }
+                    }
                 } else if (CFG & cfg::CLAMP_HI) != 0 {
                     v.min_fast(one)
                 } else {
@@ -1406,17 +1444,26 @@ mod kernels {
             ) -> f32x16<T> {
                 use crate::rational_poly::{S2L_P, S2L_Q};
                 let one = f32x16::<T>::splat_t(token, 1.0);
-                let x = if (CFG & cfg::CLAMP_LO) != 0 {
+                let x = if (CFG & cfg::CLAMP_LO) != 0 && (CFG & cfg::CLAMP_HI) != 0 {
                     let zero = f32x16::<T>::zero_t(token);
-                    let lo = if false {
+                    if false {
+                        v.min_fast(one) & v.simd_gt(zero)
+                    } else {
+                        const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                            .non_nan_rhs()
+                            .bits();
+                        v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                    }
+                } else if (CFG & cfg::CLAMP_LO) != 0 {
+                    let zero = f32x16::<T>::zero_t(token);
+                    if false {
                         v & v.simd_gt(zero)
                     } else {
                         const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                             .non_nan_rhs()
                             .bits();
                         v.max_with::<NON_NAN_RHS>(zero)
-                    };
-                    if (CFG & cfg::CLAMP_HI) != 0 { lo.min_fast(one) } else { lo }
+                    }
                 } else if (CFG & cfg::CLAMP_HI) != 0 {
                     v.min_fast(one)
                 } else {
@@ -1517,17 +1564,27 @@ mod kernels {
             ) -> f32x16<T> {
                 use crate::rational_poly::{L2S_P, L2S_Q};
                 let one = f32x16::<T>::splat_t(token, 1.0);
-                let clamped = if (CFG & cfg::CLAMP_LO) != 0 {
+                let clamped = if (CFG & cfg::CLAMP_LO) != 0 && (CFG & cfg::CLAMP_HI) != 0
+                {
                     let zero = f32x16::<T>::zero_t(token);
-                    let lo = if false {
+                    if false {
+                        v.min_fast(one) & v.simd_gt(zero)
+                    } else {
+                        const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                            .non_nan_rhs()
+                            .bits();
+                        v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                    }
+                } else if (CFG & cfg::CLAMP_LO) != 0 {
+                    let zero = f32x16::<T>::zero_t(token);
+                    if false {
                         v & v.simd_gt(zero)
                     } else {
                         const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                             .non_nan_rhs()
                             .bits();
                         v.max_with::<NON_NAN_RHS>(zero)
-                    };
-                    if (CFG & cfg::CLAMP_HI) != 0 { lo.min_fast(one) } else { lo }
+                    }
                 } else if (CFG & cfg::CLAMP_HI) != 0 {
                     v.min_fast(one)
                 } else {
@@ -2121,14 +2178,13 @@ mod kernels {
             let zero = mt_f32x16::zero_t(token);
             let one = mt_f32x16::splat_t(token, 1.0);
             let clamped = if false {
-                v & v.simd_gt(zero)
+                v.min_fast(one) & v.simd_gt(zero)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
                     .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
+                v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+            };
             let scaled = clamped * mt_f32x16::splat_t(token, 4095.0)
                 + mt_f32x16::splat_t(token, 0.5);
             let idx = (scaled.to_i32_with::<TRUNC>()
@@ -3030,14 +3086,13 @@ mod kernels {
             let zero = mt_f32x8::zero_t(token);
             let one = mt_f32x8::splat_t(token, 1.0);
             let clamped = if false {
-                v & v.simd_gt(zero)
+                v.min_fast(one) & v.simd_gt(zero)
             } else {
                 const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                     .non_nan_rhs()
                     .bits();
-                v.max_with::<NON_NAN_RHS>(zero)
-            }
-                .min_fast(one);
+                v.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+            };
             let scaled = clamped * mt_f32x8::splat_t(token, 4095.0)
                 + mt_f32x8::splat_t(token, 0.5);
             let idx = (scaled.to_i32_with::<TRUNC>()

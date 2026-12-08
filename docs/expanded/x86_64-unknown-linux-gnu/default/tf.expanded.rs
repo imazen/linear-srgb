@@ -3,7 +3,7 @@
 // Target: x86_64-unknown-linux-gnu; preset: default; module: tf
 // Library features: avx512, default, std
 // Providers: archmage 0.9.33, archmage-macros 0.9.33, magetypes 0.9.33, magemath 0.1.1
-// Resolution lock SHA-256: 1918cb636bf5fe907bd6b23c95913d50647b51b98e813a8870d55a981de8a1e7
+// Resolution lock SHA-256: 9cf698a3dc5e3bc02aea9ce8398752c28dfb41ecc05f6f9c863194936fe047b2
 // Baseline target features; RUSTFLAGS overrides cleared.
 
 /// Deprecated transfer-function compatibility module: sRGB, BT.709, PQ (ST 2084), HLG (ARIB STD-B67).
@@ -656,7 +656,9 @@ pub mod tf {
             }
         }
         pub(crate) use crate::mlaf::hw_sqrt_f32 as fast_sqrt_f32;
+        #[allow(unused_imports)]
         pub(crate) use floor_zero;
+        pub(crate) use clamp_zero_one;
         /// Multiply-add and hardware square-root in the kernels. Fused wherever that costs nothing or the
         /// scalar tier needs it, so every native tier gives the same bits. On WASM, `mul_add_fused` is
         /// software unless the engine fuses, so it stays relaxed there unless `precise-portable` asks for
