@@ -1,6 +1,15 @@
 <!-- GENERATED FROM README.md by zenutils gen-readme-crates.sh — DO NOT EDIT. -->
 
-# linear-srgb
+# <img src="https://raw.githubusercontent.com/imazen/linear-srgb/main/assets/icon.svg" width="32" height="32" align="absmiddle" alt=""> linear-srgb
+
+
+<a href="#license--support">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.imazen.io/badges/linear-srgb-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://www.imazen.io/badges/linear-srgb-light.svg">
+    <img alt="Imazen-Supported linear-srgb spec plate" src="https://www.imazen.io/badges/linear-srgb.svg">
+  </picture>
+</a>
 
 Fast, `#![forbid(unsafe_code)]`, `no_std` transfer functions between
 display-encoded and linear light: **sRGB** (clamped & extended/scRGB),
@@ -48,8 +57,7 @@ lists all 0.7 breaking changes and migration paths from 0.6.
 - [Precision and rounding](https://github.com/imazen/linear-srgb/blob/main/docs/precision.md)
 - [CPU-feature APIs and migration](https://github.com/imazen/linear-srgb/blob/main/docs/SIMD_TRANSITION.md)
 
-## License
-
+## License & Support
 MIT OR Apache-2.0
 
 ## AI-Generated Code Notice

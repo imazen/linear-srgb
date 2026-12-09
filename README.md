@@ -1,4 +1,23 @@
-# linear-srgb [![CI](https://img.shields.io/github/actions/workflow/status/imazen/linear-srgb/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/imazen/linear-srgb/actions/workflows/ci.yml) [![crates.io](https://img.shields.io/crates/v/linear-srgb?style=flat-square)](https://crates.io/crates/linear-srgb) [![lib.rs](https://img.shields.io/crates/v/linear-srgb?style=flat-square&label=lib.rs&color=blue)](https://lib.rs/crates/linear-srgb) [![docs.rs](https://img.shields.io/docsrs/linear-srgb?style=flat-square)](https://docs.rs/linear-srgb) [![MSRV](https://img.shields.io/badge/MSRV-1.89-blue?style=flat-square)](https://doc.rust-lang.org/cargo/reference/manifest.html#the-rust-version-field) [![license](https://img.shields.io/crates/l/linear-srgb?style=flat-square)](#license) [![codecov](https://img.shields.io/codecov/c/github/imazen/linear-srgb?style=flat-square)](https://codecov.io/gh/imazen/linear-srgb)
+# <img src="https://raw.githubusercontent.com/imazen/linear-srgb/main/assets/icon.svg" width="32" height="32" align="absmiddle" alt=""> linear-srgb
+
+<!-- crates.io:skip-start -->
+[![CI](https://img.shields.io/github/actions/workflow/status/imazen/linear-srgb/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/imazen/linear-srgb/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/linear-srgb?style=flat-square)](https://crates.io/crates/linear-srgb)
+[![docs.rs](https://img.shields.io/docsrs/linear-srgb/latest?style=flat-square)](https://docs.rs/linear-srgb/latest/linear_srgb/)
+[![deps.rs](https://deps.rs/crate/linear-srgb/latest/status.svg?style=flat-square)](https://deps.rs/crate/linear-srgb)
+[![MSRV](https://img.shields.io/badge/MSRV-1.89-52525b?style=flat-square)](https://github.com/imazen/linear-srgb/blob/main/Cargo.toml)
+[![codecov](https://img.shields.io/codecov/c/github/imazen/linear-srgb/main?style=flat-square)](https://codecov.io/gh/imazen/linear-srgb)
+[![crates.io dependents](https://img.shields.io/crates/dependents/linear-srgb?style=flat-square)](https://crates.io/crates/linear-srgb/reverse_dependencies)
+[![crates.io downloads](https://img.shields.io/crates/d/linear-srgb?style=flat-square)](https://crates.io/crates/linear-srgb)
+<!-- crates.io:skip-end -->
+
+<a href="#license--support">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.imazen.io/badges/linear-srgb-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://www.imazen.io/badges/linear-srgb-light.svg">
+    <img alt="Imazen-Supported linear-srgb spec plate" src="https://www.imazen.io/badges/linear-srgb.svg">
+  </picture>
+</a>
 
 Fast, `#![forbid(unsafe_code)]`, `no_std` transfer functions between
 display-encoded and linear light: **sRGB** (clamped & extended/scRGB),
@@ -46,8 +65,7 @@ lists all 0.7 breaking changes and migration paths from 0.6.
 - [Precision and rounding](https://github.com/imazen/linear-srgb/blob/main/docs/precision.md)
 - [CPU-feature APIs and migration](https://github.com/imazen/linear-srgb/blob/main/docs/SIMD_TRANSITION.md)
 
-## License
-
+## License & Support
 MIT OR Apache-2.0
 
 ## AI-Generated Code Notice
