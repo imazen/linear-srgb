@@ -40,20 +40,6 @@ const FULL_POW: u128 = PowfOptions::new()
     .bits();
 
 #[cfg(feature = "transfer")]
-pub(crate) const BT709_DECODE_POWER: u128 = PowfOptions::new()
-    .positive_gamma()
-    .const_exponent(1.0 / 0.45)
-    .portability(MATH_PORTABILITY)
-    .caller()
-    .bits();
-#[cfg(feature = "transfer")]
-pub(crate) const BT709_ENCODE_POWER: u128 = PowfOptions::new()
-    .positive_gamma()
-    .const_exponent(0.45)
-    .portability(MATH_PORTABILITY)
-    .caller()
-    .bits();
-#[cfg(feature = "transfer")]
 pub(crate) const BT709_DECODE_FAST: u128 = PowfOptions::new()
     .positive_gamma()
     .reject_subnormals()
@@ -73,22 +59,10 @@ pub(crate) const BT709_ENCODE_FAST: u128 = PowfOptions::new()
     .bits();
 
 #[cfg(feature = "transfer")]
-pub(crate) const EXP: u128 = magemath::expf::ExpfOptions::new()
-    .full_domain()
-    .portability(MATH_PORTABILITY)
-    .caller()
-    .bits();
-#[cfg(feature = "transfer")]
 pub(crate) const HLG_EXP_FAST: u128 = magemath::expf::ExpfOptions::new()
     .unclamped_exp2_range()
     .portability(MATH_PORTABILITY)
     .assume_in_bounds()
-    .caller()
-    .bits();
-#[cfg(feature = "transfer")]
-pub(crate) const LOG: u128 = magemath::logf::LogfOptions::new()
-    .full_domain()
-    .portability(MATH_PORTABILITY)
     .caller()
     .bits();
 #[cfg(feature = "transfer")]
@@ -107,12 +81,15 @@ pub(crate) fn exp2(x: f32) -> f32 {
 #[cfg(feature = "transfer")]
 #[inline(always)]
 pub(crate) fn exp2_with_token<T: F32x4Convert>(token: T, x: f32) -> f32 {
-    // Expf's Midp graph flushes subnormal outputs. HLG's vector argument
-    // stays above this range, but callers of this scalar helper may enter it.
-    if x < -126.0 {
-        return num_traits::Float::exp2(x);
+    // Share the SIMD `HLG_EXP_FAST` profile across `[-126, 127]` so scalar and
+    // SIMD HLG do not stamp two separate `magemath::expf` graphs. Out-of-range
+    // inputs (subnormal outputs `< -126`, overflow `> 127`, or `NaN`) fall back
+    // to `num_traits::Float::exp2`.
+    if (-126.0..=127.0).contains(&x) {
+        magemath::expf::Expf::<HLG_EXP_FAST>::exp2_with_token(token, x).expect("in-bounds HLG exp2")
+    } else {
+        num_traits::Float::exp2(x)
     }
-    magemath::expf::Expf::<EXP>::exp2_with_token(token, x).expect("full exp2 domain")
 }
 
 #[cfg(all(test, feature = "transfer"))]
@@ -123,7 +100,13 @@ pub(crate) fn log2(x: f32) -> f32 {
 #[cfg(feature = "transfer")]
 #[inline(always)]
 pub(crate) fn log2_with_token<T: F32x4Convert>(token: T, x: f32) -> f32 {
-    magemath::logf::Logf::<LOG>::log2_with_token(token, x).expect("full log2 domain")
+    // Share the SIMD `HLG_LOG_FAST` profile for positive normal finite inputs;
+    // exceptional inputs (`+inf`, `<= 0`, subnormals, `NaN`) use `Float::log2`.
+    if x.is_finite() && x >= f32::MIN_POSITIVE {
+        magemath::logf::Logf::<HLG_LOG_FAST>::log2_with_token(token, x).expect("in-bounds HLG log2")
+    } else {
+        num_traits::Float::log2(x)
+    }
 }
 
 #[inline(always)]
@@ -134,9 +117,13 @@ pub(crate) fn full_pow(base: f32, n: f32) -> f32 {
 #[cfg(feature = "transfer")]
 #[inline(always)]
 pub(crate) fn fixed_pow<const CFG: u128, T: F32x4Convert>(token: T, x: f32, exponent: f32) -> f32 {
-    Powf::<CFG>::scalar_const_with_token(token, x).unwrap_or_else(|_| {
-        Powf::<FULL_POW>::scalar_with_token(ScalarToken, x, exponent).expect("full power domain")
-    })
+    // Share the SIMD `BT709_*_FAST` profiles over `[MIN_POSITIVE, 65_536]` so
+    // scalar and SIMD BT.709 do not stamp two separate `magemath::powf` graphs.
+    if (f32::MIN_POSITIVE..=65_536.0).contains(&x) {
+        Powf::<CFG>::scalar_const_with_token(token, x).expect("in-bounds BT.709 power")
+    } else {
+        full_pow(x, exponent)
+    }
 }
 
 #[inline(always)]

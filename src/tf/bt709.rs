@@ -26,7 +26,7 @@ pub(crate) fn bt709_to_linear_with_token<T: F32x4Convert>(token: T, v: f32) -> f
     } else if v < 4.5 * BT709_BETA {
         v * (1.0 / 4.5)
     } else {
-        math::fixed_pow::<{ math::BT709_DECODE_POWER }, _>(
+        math::fixed_pow::<{ math::BT709_DECODE_FAST }, _>(
             token,
             (v + BT709_ALPHA) / (1.0 + BT709_ALPHA),
             1.0 / 0.45,
@@ -56,7 +56,7 @@ pub(crate) fn linear_to_bt709_with_token<T: F32x4Convert>(token: T, v: f32) -> f
         mla_scalar(
             token,
             1.0 + BT709_ALPHA,
-            math::fixed_pow::<{ math::BT709_ENCODE_POWER }, _>(token, v, 0.45),
+            math::fixed_pow::<{ math::BT709_ENCODE_FAST }, _>(token, v, 0.45),
             -BT709_ALPHA,
         )
     }
