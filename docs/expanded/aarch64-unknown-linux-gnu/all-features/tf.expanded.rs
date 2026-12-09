@@ -100,7 +100,7 @@ pub(crate) mod tf {
                 v * (1.0 / 4.5)
             } else {
                 math::fixed_pow::<
-                    { math::BT709_DECODE_POWER },
+                    { math::BT709_DECODE_FAST },
                     _,
                 >(token, (v + BT709_ALPHA) / (1.0 + BT709_ALPHA), 1.0 / 0.45)
                     .max(BT709_DECODE_MIN)
@@ -164,7 +164,7 @@ pub(crate) mod tf {
                 mla_scalar(
                     token,
                     1.0 + BT709_ALPHA,
-                    math::fixed_pow::<{ math::BT709_ENCODE_POWER }, _>(token, v, 0.45),
+                    math::fixed_pow::<{ math::BT709_ENCODE_FAST }, _>(token, v, 0.45),
                     -BT709_ALPHA,
                 )
             }
@@ -841,18 +841,6 @@ pub(crate) mod tf {
             .bit_exact()
             .caller()
             .bits();
-        pub(crate) const BT709_DECODE_POWER: u128 = PowfOptions::new()
-            .positive_gamma()
-            .const_exponent(1.0 / 0.45)
-            .portability(MATH_PORTABILITY)
-            .caller()
-            .bits();
-        pub(crate) const BT709_ENCODE_POWER: u128 = PowfOptions::new()
-            .positive_gamma()
-            .const_exponent(0.45)
-            .portability(MATH_PORTABILITY)
-            .caller()
-            .bits();
         pub(crate) const BT709_DECODE_FAST: u128 = PowfOptions::new()
             .positive_gamma()
             .reject_subnormals()
@@ -869,20 +857,10 @@ pub(crate) mod tf {
             .assume_in_bounds()
             .caller()
             .bits();
-        pub(crate) const EXP: u128 = magemath::expf::ExpfOptions::new()
-            .full_domain()
-            .portability(MATH_PORTABILITY)
-            .caller()
-            .bits();
         pub(crate) const HLG_EXP_FAST: u128 = magemath::expf::ExpfOptions::new()
             .unclamped_exp2_range()
             .portability(MATH_PORTABILITY)
             .assume_in_bounds()
-            .caller()
-            .bits();
-        pub(crate) const LOG: u128 = magemath::logf::LogfOptions::new()
-            .full_domain()
-            .portability(MATH_PORTABILITY)
             .caller()
             .bits();
         pub(crate) const HLG_LOG_FAST: u128 = magemath::logf::LogfOptions::new()
@@ -893,16 +871,21 @@ pub(crate) mod tf {
             .bits();
         #[inline(always)]
         pub(crate) fn exp2_with_token<T: F32x4Convert>(token: T, x: f32) -> f32 {
-            if x < -126.0 {
-                return num_traits::Float::exp2(x);
+            if (-126.0..=127.0).contains(&x) {
+                magemath::expf::Expf::<HLG_EXP_FAST>::exp2_with_token(token, x)
+                    .expect("in-bounds HLG exp2")
+            } else {
+                num_traits::Float::exp2(x)
             }
-            magemath::expf::Expf::<EXP>::exp2_with_token(token, x)
-                .expect("full exp2 domain")
         }
         #[inline(always)]
         pub(crate) fn log2_with_token<T: F32x4Convert>(token: T, x: f32) -> f32 {
-            magemath::logf::Logf::<LOG>::log2_with_token(token, x)
-                .expect("full log2 domain")
+            if x.is_finite() && x >= f32::MIN_POSITIVE {
+                magemath::logf::Logf::<HLG_LOG_FAST>::log2_with_token(token, x)
+                    .expect("in-bounds HLG log2")
+            } else {
+                num_traits::Float::log2(x)
+            }
         }
         #[inline(always)]
         pub(crate) fn full_pow(base: f32, n: f32) -> f32 {
@@ -915,11 +898,12 @@ pub(crate) mod tf {
             x: f32,
             exponent: f32,
         ) -> f32 {
-            Powf::<CFG>::scalar_const_with_token(token, x)
-                .unwrap_or_else(|_| {
-                    Powf::<FULL_POW>::scalar_with_token(ScalarToken, x, exponent)
-                        .expect("full power domain")
-                })
+            if (f32::MIN_POSITIVE..=65_536.0).contains(&x) {
+                Powf::<CFG>::scalar_const_with_token(token, x)
+                    .expect("in-bounds BT.709 power")
+            } else {
+                full_pow(x, exponent)
+            }
         }
         #[inline(always)]
         pub(crate) fn gamma(x: f32, n: f32) -> f32 {
