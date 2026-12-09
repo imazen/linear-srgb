@@ -322,7 +322,7 @@ stub_gamma_to_linear_slice:
 	br_if 0
 	local.get 6
 	local.get 3
-	i32.const linear_srgb::tf::math::gamma_slice_x4_cfg::tail_zero::<archmage::tokens::generated::wasm::Wasm128Token>
+	i32.const linear_srgb::tf::math::gamma_tail_zero::<magetypes::simd::generic::generated::f32x4_impl::f32x4<archmage::tokens::generated::wasm::Wasm128Token>, 4>
 	call linear_srgb::kernels::finish_tail_cold::<archmage::tokens::generated::wasm::Wasm128Token, 4>
 	end_block
 	end_function
