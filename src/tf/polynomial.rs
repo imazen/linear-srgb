@@ -214,9 +214,12 @@ macro_rules! impl_simd_f32 {
             #[cfg(feature = "transfer")]
             #[inline(always)]
             fn clamp_non_nan_bounds(self, lo: Self, hi: Self) -> Self {
-                if cfg!(target_arch = "aarch64") {
+                #[cfg(target_arch = "aarch64")]
+                {
                     Self::blend(self.simd_gt(lo), self.min_fast(hi), lo)
-                } else {
+                }
+                #[cfg(not(target_arch = "aarch64"))]
+                {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();
@@ -226,9 +229,12 @@ macro_rules! impl_simd_f32 {
             #[inline(always)]
             fn clamp_zero_one(self, one: Self) -> Self {
                 let zero = Self::zero_t(self.token());
-                if cfg!(target_arch = "aarch64") {
+                #[cfg(target_arch = "aarch64")]
+                {
                     self.min_fast(one) & self.simd_gt(zero)
-                } else {
+                }
+                #[cfg(not(target_arch = "aarch64"))]
+                {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();
@@ -238,9 +244,12 @@ macro_rules! impl_simd_f32 {
             #[inline(always)]
             fn floor_zero(self) -> Self {
                 let zero = Self::zero_t(self.token());
-                if cfg!(target_arch = "aarch64") {
+                #[cfg(target_arch = "aarch64")]
+                {
                     self & self.simd_gt(zero)
-                } else {
+                }
+                #[cfg(not(target_arch = "aarch64"))]
+                {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();
@@ -333,14 +342,17 @@ macro_rules! impl_simd_f32 {
             #[cfg(feature = "transfer")]
             #[inline(always)]
             fn floor_zero_int(self) -> Self {
-                if cfg!(target_arch = "aarch64") {
+                #[cfg(target_arch = "aarch64")]
+                {
                     let t = self.token();
                     let bits = self.bitcast_to_i32();
                     let flip = $ivector::splat_t(t, i32::MIN);
                     let limit = $ivector::splat_t(t, (0x7f80_0000_u32 as i32) ^ i32::MIN);
                     let keep = (bits ^ flip).simd_le(limit);
                     (bits & keep).bitcast_to_f32()
-                } else {
+                }
+                #[cfg(not(target_arch = "aarch64"))]
+                {
                     const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
                         .non_nan_rhs()
                         .bits();

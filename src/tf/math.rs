@@ -162,7 +162,7 @@ pub(crate) fn gamma(x: f32, n: f32) -> f32 {
                 return Powf::<GAMMA>::scalar_with_token(w, x, n).expect("infallible gamma");
             }
         }
-        Powf::<GAMMA>::scalar_infallible(x, n)
+        Powf::<GAMMA>::scalar_with_token(ScalarToken, x, n).expect("infallible gamma")
     } else {
         full_pow(x, n)
     }

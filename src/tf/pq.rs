@@ -12,10 +12,10 @@ use num_traits::Float; // provides powf/sqrt via libm in no_std
 /// toe and a two-segment rational approximation over the remainder of the range.
 #[inline]
 pub fn pq_to_linear(v: f32) -> f32 {
-    archmage::attuned!(pq_to_linear_scalar(v))
+    archmage::attuned!(pq_to_linear_scalar(v), [_v3, _neon, _wasm128, _scalar])
 }
 
-#[archmage::attune(_*_t)]
+#[archmage::attune(make(_v3_t, _neon_t, _wasm128_t, _scalar_t))]
 fn pq_to_linear_scalar(token: Token, v: f32) -> f32 {
     pq_to_linear_with_token(token, v)
 }
@@ -40,10 +40,10 @@ pub(crate) fn pq_to_linear_with_token<T: magetypes::scalar::F32ScalarBackend>(
 /// values below 1e-7 and a rational approximation above that threshold.
 #[inline]
 pub fn linear_to_pq(v: f32) -> f32 {
-    archmage::attuned!(linear_to_pq_scalar(v))
+    archmage::attuned!(linear_to_pq_scalar(v), [_v3, _neon, _wasm128, _scalar])
 }
 
-#[archmage::attune(_*_t)]
+#[archmage::attune(make(_v3_t, _neon_t, _wasm128_t, _scalar_t))]
 fn linear_to_pq_scalar(token: Token, v: f32) -> f32 {
     linear_to_pq_with_token(token, v)
 }
@@ -223,7 +223,7 @@ pub(crate) fn linear_alpha_u16_with_token<T: magetypes::scalar::F32ScalarBackend
     mla_scalar(token, clamped, 65535.0, 0.5) as u16
 }
 
-#[archmage::attune(_*_t)]
+#[archmage::attune(make(_v3_t, _neon_t, _wasm128_t, _scalar_t))]
 fn linear_to_pq_u16_scalar(token: Token, v: f32) -> u16 {
     linear_to_pq_u16_with_token(token, v)
 }
@@ -263,7 +263,10 @@ pub(crate) fn linear_to_pq_u16_rgba_scalar_slice(input: &[f32], output: &mut [u1
 /// Matches the corresponding lane of [`crate::default::linear_to_pq_u16_slice`].
 #[inline]
 pub fn linear_to_pq_u16(linear: f32) -> u16 {
-    archmage::attuned!(linear_to_pq_u16_scalar(linear))
+    archmage::attuned!(
+        linear_to_pq_u16_scalar(linear),
+        [_v3, _neon, _wasm128, _scalar]
+    )
 }
 
 /// Convert normalized ST 2084 signals to linear light normalized to 10,000 nits.

@@ -22,8 +22,11 @@ use magetypes::simd::generic::{f32x8, f32x16};
 
 /// Apply a plain-slice transfer function to every complete RGBA pixel while
 /// preserving alpha bit-for-bit. Incomplete trailing elements are ignored.
-#[inline]
-fn apply_rgba_preserving_alpha(values: &mut [f32], mut f: impl FnMut(&mut [f32])) {
+///
+/// Uses a non-generic dynamic closure so all RGBA wrappers share a single
+/// 256-float chunking loop instead of monomorphizing a copy per transfer curve.
+#[inline(never)]
+fn apply_rgba_preserving_alpha(values: &mut [f32], f: &mut dyn FnMut(&mut [f32])) {
     let len = values.len() / 4 * 4;
     for chunk in values[..len].chunks_mut(256) {
         let mut alpha = [0.0f32; 64];
@@ -1866,7 +1869,7 @@ pub fn linear_to_gamma_slice(values: &mut [f32], gamma: f32) {
 /// ```
 #[inline]
 pub fn gamma_to_linear_rgba_slice(values: &mut [f32], gamma: f32) {
-    apply_rgba_preserving_alpha(values, |chunk| gamma_to_linear_slice(chunk, gamma));
+    apply_rgba_preserving_alpha(values, &mut |chunk| gamma_to_linear_slice(chunk, gamma));
 }
 
 /// Convert linear RGBA f32 values to gamma-encoded in-place using a custom
@@ -1999,42 +2002,42 @@ dispatch_plain_slice! {
 /// Alpha is preserved bit-for-bit; incomplete trailing pixels are ignored.
 #[cfg(feature = "transfer")]
 pub fn bt709_to_linear_rgba_slice(values: &mut [f32]) {
-    apply_rgba_preserving_alpha(values, bt709_to_linear_slice);
+    apply_rgba_preserving_alpha(values, &mut bt709_to_linear_slice);
 }
 
 /// Convert linear RGBA f32 values to BT.709 signal in-place, preserving alpha.
 /// Alpha is preserved bit-for-bit; incomplete trailing pixels are ignored.
 #[cfg(feature = "transfer")]
 pub fn linear_to_bt709_rgba_slice(values: &mut [f32]) {
-    apply_rgba_preserving_alpha(values, linear_to_bt709_slice);
+    apply_rgba_preserving_alpha(values, &mut linear_to_bt709_slice);
 }
 
 /// Convert PQ (ST 2084) signal RGBA f32 values to linear in-place, preserving alpha.
 /// Alpha is preserved bit-for-bit; incomplete trailing pixels are ignored.
 #[cfg(feature = "transfer")]
 pub fn pq_to_linear_rgba_slice(values: &mut [f32]) {
-    apply_rgba_preserving_alpha(values, pq_to_linear_slice);
+    apply_rgba_preserving_alpha(values, &mut pq_to_linear_slice);
 }
 
 /// Convert linear RGBA f32 values to PQ (ST 2084) signal in-place, preserving alpha.
 /// Alpha is preserved bit-for-bit; incomplete trailing pixels are ignored.
 #[cfg(feature = "transfer")]
 pub fn linear_to_pq_rgba_slice(values: &mut [f32]) {
-    apply_rgba_preserving_alpha(values, linear_to_pq_slice);
+    apply_rgba_preserving_alpha(values, &mut linear_to_pq_slice);
 }
 
 /// Convert HLG (ARIB STD-B67) signal RGBA f32 values to linear in-place, preserving alpha.
 /// Alpha is preserved bit-for-bit; incomplete trailing pixels are ignored.
 #[cfg(feature = "transfer")]
 pub fn hlg_to_linear_rgba_slice(values: &mut [f32]) {
-    apply_rgba_preserving_alpha(values, hlg_to_linear_slice);
+    apply_rgba_preserving_alpha(values, &mut hlg_to_linear_slice);
 }
 
 /// Convert linear RGBA f32 values to HLG (ARIB STD-B67) signal in-place, preserving alpha.
 /// Alpha is preserved bit-for-bit; incomplete trailing pixels are ignored.
 #[cfg(feature = "transfer")]
 pub fn linear_to_hlg_rgba_slice(values: &mut [f32]) {
-    apply_rgba_preserving_alpha(values, linear_to_hlg_slice);
+    apply_rgba_preserving_alpha(values, &mut linear_to_hlg_slice);
 }
 
 // ============================================================================

@@ -11,10 +11,10 @@ const BT709_DECODE_MIN: f32 = (4.5 * BT709_BETA) * (1.0 / 4.5);
 /// BT.709 EOTF: encoded → linear. Uses the configured Magemath power profile.
 #[inline]
 pub fn bt709_to_linear(v: f32) -> f32 {
-    archmage::attuned!(bt709_to_linear_scalar(v))
+    archmage::attuned!(bt709_to_linear_scalar(v), [_v3, _neon, _wasm128, _scalar])
 }
 
-#[archmage::attune(_*_t)]
+#[archmage::attune(make(_v3_t, _neon_t, _wasm128_t, _scalar_t))]
 fn bt709_to_linear_scalar(token: Token, v: f32) -> f32 {
     bt709_to_linear_with_token(token, v)
 }
@@ -38,10 +38,10 @@ pub(crate) fn bt709_to_linear_with_token<T: F32x4Convert>(token: T, v: f32) -> f
 /// BT.709 inverse EOTF: linear → encoded. Uses the configured Magemath power profile.
 #[inline]
 pub fn linear_to_bt709(v: f32) -> f32 {
-    archmage::attuned!(linear_to_bt709_scalar(v))
+    archmage::attuned!(linear_to_bt709_scalar(v), [_v3, _neon, _wasm128, _scalar])
 }
 
-#[archmage::attune(_*_t)]
+#[archmage::attune(make(_v3_t, _neon_t, _wasm128_t, _scalar_t))]
 fn linear_to_bt709_scalar(token: Token, v: f32) -> f32 {
     linear_to_bt709_with_token(token, v)
 }

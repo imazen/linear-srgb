@@ -58,7 +58,7 @@
 //! calculation beyond the fit. Through the fit they use the formula with
 //! platform `powf()`.
 
-#[archmage::attune(_*_t)]
+#[archmage::attune(make(_v3_t, _neon_t, _wasm128_t, _scalar_t))]
 fn srgb_to_linear_tier(token: Token, gamma: f32) -> f32 {
     crate::lanes::srgb_to_linear_with_token(token, gamma)
 }
@@ -71,7 +71,7 @@ pub fn srgb_to_linear(gamma: f32) -> f32 {
     archmage::attuned!(srgb_to_linear_tier(gamma), [_v3, _neon, _wasm128, _scalar])
 }
 
-#[archmage::attune(_*_t)]
+#[archmage::attune(make(_v3_t, _neon_t, _wasm128_t, _scalar_t))]
 fn linear_to_srgb_tier(token: Token, linear: f32) -> f32 {
     crate::lanes::linear_to_srgb_with_token(token, linear)
 }

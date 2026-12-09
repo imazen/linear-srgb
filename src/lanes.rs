@@ -100,37 +100,43 @@ pub(crate) fn gamma_to_linear(v: f32, gamma: f32) -> f32 {
 }
 
 #[cfg(feature = "transfer")]
-#[inline(always)]
+#[cold]
+#[inline(never)]
 pub(crate) fn bt709_to_linear(v: f32) -> f32 {
     crate::tf::bt709::bt709_to_linear_with_token(ScalarToken, v)
 }
 
 #[cfg(feature = "transfer")]
-#[inline(always)]
+#[cold]
+#[inline(never)]
 pub(crate) fn linear_to_bt709(v: f32) -> f32 {
     crate::tf::bt709::linear_to_bt709_with_token(ScalarToken, v)
 }
 
 #[cfg(feature = "transfer")]
-#[inline(always)]
+#[cold]
+#[inline(never)]
 pub(crate) fn pq_to_linear(v: f32) -> f32 {
     crate::tf::pq::pq_to_linear_with_token(ScalarToken, v)
 }
 
 #[cfg(feature = "transfer")]
-#[inline(always)]
+#[cold]
+#[inline(never)]
 pub(crate) fn linear_to_pq(v: f32) -> f32 {
     crate::tf::pq::linear_to_pq_with_token(ScalarToken, v)
 }
 
 #[cfg(feature = "transfer")]
-#[inline(always)]
+#[cold]
+#[inline(never)]
 pub(crate) fn hlg_to_linear(v: f32) -> f32 {
     crate::tf::hlg::hlg_to_linear_with_token(ScalarToken, v)
 }
 
 #[cfg(feature = "transfer")]
-#[inline(always)]
+#[cold]
+#[inline(never)]
 pub(crate) fn linear_to_hlg(v: f32) -> f32 {
     crate::tf::hlg::linear_to_hlg_with_token(ScalarToken, v)
 }

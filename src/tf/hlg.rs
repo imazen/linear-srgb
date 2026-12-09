@@ -17,10 +17,10 @@ pub(crate) const HLG_INV_A_LOG2E: f32 = core::f32::consts::LOG2_E / HLG_A; // lo
 /// HLG inverse OETF: signal → scene linear. Uses Magemath for the exponential segment.
 #[inline]
 pub fn hlg_to_linear(v: f32) -> f32 {
-    archmage::attuned!(hlg_to_linear_scalar(v))
+    archmage::attuned!(hlg_to_linear_scalar(v), [_v3, _neon, _wasm128, _scalar])
 }
 
-#[archmage::attune(_*_t)]
+#[archmage::attune(make(_v3_t, _neon_t, _wasm128_t, _scalar_t))]
 fn hlg_to_linear_scalar(token: Token, v: f32) -> f32 {
     hlg_to_linear_with_token(token, v)
 }
@@ -39,10 +39,10 @@ pub(crate) fn hlg_to_linear_with_token<T: F32x4Convert>(token: T, v: f32) -> f32
 /// HLG OETF: scene linear → signal. Uses Magemath for the logarithmic segment.
 #[inline]
 pub fn linear_to_hlg(v: f32) -> f32 {
-    archmage::attuned!(linear_to_hlg_scalar(v))
+    archmage::attuned!(linear_to_hlg_scalar(v), [_v3, _neon, _wasm128, _scalar])
 }
 
-#[archmage::attune(_*_t)]
+#[archmage::attune(make(_v3_t, _neon_t, _wasm128_t, _scalar_t))]
 fn linear_to_hlg_scalar(token: Token, v: f32) -> f32 {
     linear_to_hlg_with_token(token, v)
 }

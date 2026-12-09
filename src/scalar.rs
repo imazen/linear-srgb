@@ -267,7 +267,8 @@ pub(crate) fn srgb_to_linear_extended_power(gamma: f32) -> f32 {
     let magnitude = gamma.abs();
     let base = (magnitude + SRGB_A_F32) / SRGB_A_PLUS_1_F32;
     let result = if magnitude <= DECODE_POWER_LIMIT {
-        Powf::<DECODE_POWER>::scalar_const_infallible(base)
+        Powf::<DECODE_POWER>::scalar_const_with_token(archmage::ScalarToken, base)
+            .expect("bounded decode power")
     } else {
         crate::tf::math::full_pow(base, GAMMA as f32)
     };
@@ -281,7 +282,8 @@ pub(crate) fn linear_to_srgb_extended_power<T: magetypes::scalar::F32ScalarBacke
 ) -> f32 {
     let magnitude = linear.abs();
     let power = if magnitude <= ENCODE_POWER_LIMIT {
-        Powf::<ENCODE_POWER>::scalar_const_infallible(magnitude)
+        Powf::<ENCODE_POWER>::scalar_const_with_token(archmage::ScalarToken, magnitude)
+            .expect("bounded encode power")
     } else {
         crate::tf::math::full_pow(magnitude, INV_GAMMA_F32)
     };
