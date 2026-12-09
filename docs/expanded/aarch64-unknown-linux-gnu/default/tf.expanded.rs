@@ -3,33 +3,23 @@
 // Target: aarch64-unknown-linux-gnu; preset: default; module: tf
 // Library features: avx512, default, std
 // Providers: archmage 0.9.33, archmage-macros 0.9.33, magetypes 0.9.33, magemath 0.1.1
-// Resolution lock SHA-256: 9cf698a3dc5e3bc02aea9ce8398752c28dfb41ecc05f6f9c863194936fe047b2
+// Resolution lock SHA-256: 8638f381aaada296148d4c5838243dddcaa8688de0fd533abf79bb261acb220c
 // Baseline target features; RUSTFLAGS overrides cleared.
 
-/// Deprecated transfer-function compatibility module: sRGB, BT.709, PQ (ST 2084), HLG (ARIB STD-B67).
-///
-/// **Use [`default`] or [`precise`] instead** — every scalar and slice helper in
-/// this module is re-exported under [`default`] (and the f64-intermediate PQ
-/// reference slices are also re-exported under [`precise`]). Every function in
-/// `linear_srgb::tf` is deprecated in 0.6.13 and the module will be removed in 0.7.0.
-///
-/// BT.709 / PQ / HLG functions require the `transfer` feature.
-#[allow(deprecated)]
-pub mod tf {
-    #![allow(dead_code)]
+pub(crate) mod tf {
     #![allow(clippy::excessive_precision)]
-    //! Transfer function implementations for sRGB, BT.709, PQ, and HLG.
+    //! Internal transfer function implementations for BT.709, PQ, HLG, and shared
+    //! polynomial/power helpers.
     //!
-    //! This module provides scalar functions for all four transfer curves.
-    //! SIMD implementations are private. Feature-context callers use the x4/x8
-    //! array/slice replacements in [`crate::target_features`].
+    //! Public scalar and slice entry points are re-exported under
+    //! [`crate::default`] (and f64-intermediate PQ reference slices under
+    //! [`crate::precise`]); feature-context array/slice callers use
+    //! [`crate::target_features`].
     //!
     //! # Scalar functions
     //!
     //! | Function | Transfer | Method |
     //! |---|---|---|
-    //! | `srgb_to_linear` | sRGB | rational polynomial |
-    //! | `linear_to_srgb` | sRGB | rational polynomial |
     //! | `bt709_to_linear` | BT.709 | Magemath power profile |
     //! | `linear_to_bt709` | BT.709 | Magemath power profile |
     //! | `pq_to_linear` | PQ ST 2084 | rational polynomial |
@@ -41,20 +31,16 @@ pub mod tf {
     //!
     //! | TF | Max error vs f64 | Within u8? | Within u16? |
     //! |---|---|---|---|
-    //! | sRGB | ~5e-7 | Yes | Yes |
     //! | BT.709 forward | ~3e-7 | Yes | Yes |
     //! | BT.709 inverse | ~3e-5 (fast_powf) | Yes | Yes (1 LSB = 1.5e-5) |
     //! | PQ forward | ~7e-7 | Yes | Yes |
     //! | PQ inverse | ~3e-6 | Yes | Yes |
     //! | HLG | ~5e-6 | Yes | Yes |
-    #[allow(unused_imports)]
-    use num_traits::Float;
     pub(crate) mod math {
         //! Transfer profiles, const-generic rail ablation, and exceptional-lane fallbacks.
+        use super::polynomial::SimdF32Mask;
         use archmage::ScalarToken;
-        use magemath::SimdMath;
         use magemath::powf::{Powf, PowfDomain, PowfOptions};
-        use magetypes::simd::{backends::*, generic::*};
         pub(crate) const MATH_PORTABILITY: magemath::Portability = if super::polynomial::USE_FUSED_MATH {
             magemath::Portability::BitExact
         } else {
@@ -102,7 +88,8 @@ pub mod tf {
                 return x;
             }
             if (0.0..=4.0).contains(&n) {
-                Powf::<GAMMA>::scalar_infallible(x, n)
+                Powf::<GAMMA>::scalar_with_token(ScalarToken, x, n)
+                    .expect("infallible gamma")
             } else {
                 full_pow(x, n)
             }
@@ -123,62 +110,77 @@ pub mod tf {
             }
         }
         #[inline(always)]
-        pub(crate) fn gamma_zero_x4<T: F32x4Convert>(t: T, v: f32x4<T>) -> f32x4<T> {
-            let zero = f32x4::zero_t(t);
-            let result = v.simd_gt(zero) & f32x4::splat_t(t, 1.0);
-            f32x4::blend(v.simd_ne(v), v, result)
+        pub(crate) fn gamma_zero<V: SimdF32Mask<N>, const N: usize>(
+            t: V::Token,
+            v: V,
+        ) -> V {
+            let result = v.simd_gt(V::zero(t)) & V::splat(t, 1.0);
+            V::blend(v.simd_ne(v), v, result)
         }
         #[inline(always)]
-        pub(crate) fn gamma_in_range_x4<T: F32x4Convert>(
-            t: T,
-            v: f32x4<T>,
+        pub(crate) fn gamma_in_range<V: SimdF32Mask<N>, const N: usize>(
+            _t: V::Token,
+            v: V,
             n: f32,
-        ) -> f32x4<T> {
-            let _ = t;
+        ) -> V {
             let result = v.powf::<GAMMA>(n);
-            f32x4::blend(v.simd_ne(v), v, result)
+            V::blend(v.simd_ne(v), v, result)
         }
-        #[allow(dead_code)]
         #[inline(always)]
-        pub(crate) fn gamma_x4_cfg<T: F32x4Convert, const RAILS: bool>(
-            t: T,
-            v: f32x4<T>,
-            n: f32,
-        ) -> f32x4<T> {
+        pub(crate) fn gamma_vec_cfg<
+            V: SimdF32Mask<N>,
+            const N: usize,
+            const RAILS: bool,
+        >(t: V::Token, v: V, n: f32) -> V {
             if !RAILS {
                 return v.powf::<GAMMA_UNCHECKED>(n);
             }
             if !(0.0..=4.0).contains(&n) {
-                return f32x4::from_array_t(t, gamma_outside_fit(v.to_array(), n));
+                return V::from_array(t, gamma_outside_fit(v.to_array(), n));
             }
             if n == 0.0 {
-                return gamma_zero_x4(t, v);
+                return gamma_zero(t, v);
             }
-            gamma_in_range_x4(t, v, n)
+            gamma_in_range(t, v, n)
         }
         #[inline(always)]
-        pub(crate) fn gamma_x4<T: F32x4Convert>(t: T, v: f32x4<T>, n: f32) -> f32x4<T> {
-            gamma_x4_cfg::<T, true>(t, v, n)
-        }
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn gamma_slice_x4_cfg<T: F32x4Convert, const RAILS: bool>(
-            t: T,
-            values: &mut [f32],
+        pub(crate) fn gamma_vec<V: SimdF32Mask<N>, const N: usize>(
+            t: V::Token,
+            v: V,
             n: f32,
-        ) {
+        ) -> V {
+            gamma_vec_cfg::<V, N, true>(t, v, n)
+        }
+        fn gamma_tail_unchecked<V: SimdF32Mask<N>, const N: usize>(
+            (t, n): (V::Token, f32),
+            chunk: [f32; N],
+        ) -> [f32; N] {
+            V::from_array(t, chunk).powf::<GAMMA_UNCHECKED>(n).to_array()
+        }
+        fn gamma_tail_zero<V: SimdF32Mask<N>, const N: usize>(
+            t: V::Token,
+            chunk: [f32; N],
+        ) -> [f32; N] {
+            gamma_zero::<V, N>(t, V::from_array(t, chunk)).to_array()
+        }
+        fn gamma_tail_in_range<V: SimdF32Mask<N>, const N: usize>(
+            (t, n): (V::Token, f32),
+            chunk: [f32; N],
+        ) -> [f32; N] {
+            gamma_in_range::<V, N>(t, V::from_array(t, chunk), n).to_array()
+        }
+        #[inline(always)]
+        pub(crate) fn gamma_slice_cfg<
+            V: SimdF32Mask<N>,
+            const N: usize,
+            const RAILS: bool,
+        >(t: V::Token, values: &mut [f32], n: f32) {
             if !RAILS {
-                fn tail_unchecked<T: F32x4Convert>(
-                    (t, n): (T, f32),
-                    chunk: [f32; 4],
-                ) -> [f32; 4] {
-                    f32x4::from_array_t(t, chunk).powf::<GAMMA_UNCHECKED>(n).to_array()
-                }
                 {
-                    let (chunks, remainder) = (values).as_chunks_mut::<4>();
+                    let (chunks, remainder) = (values).as_chunks_mut::<N>();
                     for slot in chunks {
-                        let chunk: [f32; 4] = *slot;
-                        *slot = f32x4::from_array_t(t, chunk)
+                        let chunk: [f32; N] = *slot;
+                        *slot = V::from_array(t, chunk)
                             .powf::<GAMMA_UNCHECKED>(n)
                             .to_array();
                     }
@@ -186,7 +188,7 @@ pub mod tf {
                         crate::kernels::finish_tail_cold(
                             remainder,
                             (t, n),
-                            tail_unchecked::<T>,
+                            gamma_tail_unchecked::<V, N>,
                         );
                     }
                 };
@@ -197,293 +199,52 @@ pub mod tf {
                 return;
             }
             if n == 0.0 {
-                fn tail_zero<T: F32x4Convert>(t: T, chunk: [f32; 4]) -> [f32; 4] {
-                    gamma_zero_x4(t, f32x4::from_array_t(t, chunk)).to_array()
-                }
                 {
-                    let (chunks, remainder) = (values).as_chunks_mut::<4>();
+                    let (chunks, remainder) = (values).as_chunks_mut::<N>();
                     for slot in chunks {
-                        let chunk: [f32; 4] = *slot;
-                        *slot = gamma_zero_x4(t, f32x4::from_array_t(t, chunk))
-                            .to_array();
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(remainder, t, tail_zero::<T>);
-                    }
-                };
-                return;
-            }
-            fn tail_in_range<T: F32x4Convert>(
-                (t, n): (T, f32),
-                chunk: [f32; 4],
-            ) -> [f32; 4] {
-                gamma_in_range_x4(t, f32x4::from_array_t(t, chunk), n).to_array()
-            }
-            {
-                let (chunks, remainder) = (values).as_chunks_mut::<4>();
-                for slot in chunks {
-                    let chunk: [f32; 4] = *slot;
-                    *slot = gamma_in_range_x4(t, f32x4::from_array_t(t, chunk), n)
-                        .to_array();
-                }
-                if !remainder.is_empty() {
-                    crate::kernels::finish_tail_cold(
-                        remainder,
-                        (t, n),
-                        tail_in_range::<T>,
-                    );
-                }
-            };
-        }
-        #[inline(always)]
-        pub(crate) fn gamma_slice_x4<T: F32x4Convert>(t: T, values: &mut [f32], n: f32) {
-            gamma_slice_x4_cfg::<T, true>(t, values, n);
-        }
-        #[inline(always)]
-        pub(crate) fn gamma_zero_x8<T: F32x8Convert>(t: T, v: f32x8<T>) -> f32x8<T> {
-            let zero = f32x8::zero_t(t);
-            let result = v.simd_gt(zero) & f32x8::splat_t(t, 1.0);
-            f32x8::blend(v.simd_ne(v), v, result)
-        }
-        #[inline(always)]
-        pub(crate) fn gamma_in_range_x8<T: F32x8Convert>(
-            t: T,
-            v: f32x8<T>,
-            n: f32,
-        ) -> f32x8<T> {
-            let _ = t;
-            let result = v.powf::<GAMMA>(n);
-            f32x8::blend(v.simd_ne(v), v, result)
-        }
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn gamma_x8_cfg<T: F32x8Convert, const RAILS: bool>(
-            t: T,
-            v: f32x8<T>,
-            n: f32,
-        ) -> f32x8<T> {
-            if !RAILS {
-                return v.powf::<GAMMA_UNCHECKED>(n);
-            }
-            if !(0.0..=4.0).contains(&n) {
-                return f32x8::from_array_t(t, gamma_outside_fit(v.to_array(), n));
-            }
-            if n == 0.0 {
-                return gamma_zero_x8(t, v);
-            }
-            gamma_in_range_x8(t, v, n)
-        }
-        #[inline(always)]
-        pub(crate) fn gamma_x8<T: F32x8Convert>(t: T, v: f32x8<T>, n: f32) -> f32x8<T> {
-            gamma_x8_cfg::<T, true>(t, v, n)
-        }
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn gamma_slice_x8_cfg<T: F32x8Convert, const RAILS: bool>(
-            t: T,
-            values: &mut [f32],
-            n: f32,
-        ) {
-            if !RAILS {
-                fn tail_unchecked<T: F32x8Convert>(
-                    (t, n): (T, f32),
-                    chunk: [f32; 8],
-                ) -> [f32; 8] {
-                    f32x8::from_array_t(t, chunk).powf::<GAMMA_UNCHECKED>(n).to_array()
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<8>();
-                    for slot in chunks {
-                        let chunk: [f32; 8] = *slot;
-                        *slot = f32x8::from_array_t(t, chunk)
-                            .powf::<GAMMA_UNCHECKED>(n)
+                        let chunk: [f32; N] = *slot;
+                        *slot = gamma_zero::<V, N>(t, V::from_array(t, chunk))
                             .to_array();
                     }
                     if !remainder.is_empty() {
                         crate::kernels::finish_tail_cold(
                             remainder,
-                            (t, n),
-                            tail_unchecked::<T>,
+                            t,
+                            gamma_tail_zero::<V, N>,
                         );
                     }
                 };
                 return;
             }
-            if !(0.0..=4.0).contains(&n) {
-                gamma_outside_fit_slice(values, n);
-                return;
-            }
-            if n == 0.0 {
-                fn tail_zero<T: F32x8Convert>(t: T, chunk: [f32; 8]) -> [f32; 8] {
-                    gamma_zero_x8(t, f32x8::from_array_t(t, chunk)).to_array()
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<8>();
-                    for slot in chunks {
-                        let chunk: [f32; 8] = *slot;
-                        *slot = gamma_zero_x8(t, f32x8::from_array_t(t, chunk))
-                            .to_array();
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(remainder, t, tail_zero::<T>);
-                    }
-                };
-                return;
-            }
-            fn tail_in_range<T: F32x8Convert>(
-                (t, n): (T, f32),
-                chunk: [f32; 8],
-            ) -> [f32; 8] {
-                gamma_in_range_x8(t, f32x8::from_array_t(t, chunk), n).to_array()
-            }
             {
-                let (chunks, remainder) = (values).as_chunks_mut::<8>();
+                let (chunks, remainder) = (values).as_chunks_mut::<N>();
                 for slot in chunks {
-                    let chunk: [f32; 8] = *slot;
-                    *slot = gamma_in_range_x8(t, f32x8::from_array_t(t, chunk), n)
+                    let chunk: [f32; N] = *slot;
+                    *slot = gamma_in_range::<V, N>(t, V::from_array(t, chunk), n)
                         .to_array();
                 }
                 if !remainder.is_empty() {
                     crate::kernels::finish_tail_cold(
                         remainder,
                         (t, n),
-                        tail_in_range::<T>,
+                        gamma_tail_in_range::<V, N>,
                     );
                 }
             };
         }
         #[inline(always)]
-        pub(crate) fn gamma_slice_x8<T: F32x8Convert>(t: T, values: &mut [f32], n: f32) {
-            gamma_slice_x8_cfg::<T, true>(t, values, n);
-        }
-        #[inline(always)]
-        pub(crate) fn gamma_zero_x16<T: F32x16Convert>(t: T, v: f32x16<T>) -> f32x16<T> {
-            let zero = f32x16::zero_t(t);
-            let result = v.simd_gt(zero) & f32x16::splat_t(t, 1.0);
-            f32x16::blend(v.simd_ne(v), v, result)
-        }
-        #[inline(always)]
-        pub(crate) fn gamma_in_range_x16<T: F32x16Convert>(
-            t: T,
-            v: f32x16<T>,
-            n: f32,
-        ) -> f32x16<T> {
-            let _ = t;
-            let result = v.powf::<GAMMA>(n);
-            f32x16::blend(v.simd_ne(v), v, result)
-        }
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn gamma_x16_cfg<T: F32x16Convert, const RAILS: bool>(
-            t: T,
-            v: f32x16<T>,
-            n: f32,
-        ) -> f32x16<T> {
-            if !RAILS {
-                return v.powf::<GAMMA_UNCHECKED>(n);
-            }
-            if !(0.0..=4.0).contains(&n) {
-                return f32x16::from_array_t(t, gamma_outside_fit(v.to_array(), n));
-            }
-            if n == 0.0 {
-                return gamma_zero_x16(t, v);
-            }
-            gamma_in_range_x16(t, v, n)
-        }
-        #[inline(always)]
-        pub(crate) fn gamma_x16<T: F32x16Convert>(
-            t: T,
-            v: f32x16<T>,
-            n: f32,
-        ) -> f32x16<T> {
-            gamma_x16_cfg::<T, true>(t, v, n)
-        }
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn gamma_slice_x16_cfg<T: F32x16Convert, const RAILS: bool>(
-            t: T,
+        pub(crate) fn gamma_slice<V: SimdF32Mask<N>, const N: usize>(
+            t: V::Token,
             values: &mut [f32],
             n: f32,
         ) {
-            if !RAILS {
-                fn tail_unchecked<T: F32x16Convert>(
-                    (t, n): (T, f32),
-                    chunk: [f32; 16],
-                ) -> [f32; 16] {
-                    f32x16::from_array_t(t, chunk).powf::<GAMMA_UNCHECKED>(n).to_array()
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<16>();
-                    for slot in chunks {
-                        let chunk: [f32; 16] = *slot;
-                        *slot = f32x16::from_array_t(t, chunk)
-                            .powf::<GAMMA_UNCHECKED>(n)
-                            .to_array();
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(
-                            remainder,
-                            (t, n),
-                            tail_unchecked::<T>,
-                        );
-                    }
-                };
-                return;
-            }
-            if !(0.0..=4.0).contains(&n) {
-                gamma_outside_fit_slice(values, n);
-                return;
-            }
-            if n == 0.0 {
-                fn tail_zero<T: F32x16Convert>(t: T, chunk: [f32; 16]) -> [f32; 16] {
-                    gamma_zero_x16(t, f32x16::from_array_t(t, chunk)).to_array()
-                }
-                {
-                    let (chunks, remainder) = (values).as_chunks_mut::<16>();
-                    for slot in chunks {
-                        let chunk: [f32; 16] = *slot;
-                        *slot = gamma_zero_x16(t, f32x16::from_array_t(t, chunk))
-                            .to_array();
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(remainder, t, tail_zero::<T>);
-                    }
-                };
-                return;
-            }
-            fn tail_in_range<T: F32x16Convert>(
-                (t, n): (T, f32),
-                chunk: [f32; 16],
-            ) -> [f32; 16] {
-                gamma_in_range_x16(t, f32x16::from_array_t(t, chunk), n).to_array()
-            }
-            {
-                let (chunks, remainder) = (values).as_chunks_mut::<16>();
-                for slot in chunks {
-                    let chunk: [f32; 16] = *slot;
-                    *slot = gamma_in_range_x16(t, f32x16::from_array_t(t, chunk), n)
-                        .to_array();
-                }
-                if !remainder.is_empty() {
-                    crate::kernels::finish_tail_cold(
-                        remainder,
-                        (t, n),
-                        tail_in_range::<T>,
-                    );
-                }
-            };
-        }
-        #[inline(always)]
-        pub(crate) fn gamma_slice_x16<T: F32x16Convert>(
-            t: T,
-            values: &mut [f32],
-            n: f32,
-        ) {
-            gamma_slice_x16_cfg::<T, true>(t, values, n);
+            gamma_slice_cfg::<V, N, true>(t, values, n);
         }
     }
     pub(crate) mod polynomial {
-        //! Rational polynomial evaluation and transfer-kernel rounding policy.
+        //! Rational polynomial evaluation, transfer-kernel rounding policy, and the
+        //! crate-private `SimdF32` abstraction shared across x4/x8/x16 kernels.
+        use core::ops::{Add, BitAnd, BitOr, Div, Mul, Neg, Sub};
         use magetypes::{scalar::F32ScalarBackend, simd::{backends::*, generic::*}};
         /// Evaluate a rational polynomial P(x)/Q(x) using Horner's method.
         ///
@@ -521,18 +282,165 @@ pub mod tf {
             }
         }
         pub(crate) use crate::mlaf::hw_sqrt_f32 as fast_sqrt_f32;
-        #[allow(unused_imports)]
-        pub(crate) use floor_zero;
-        pub(crate) use clamp_zero_one;
-        /// Multiply-add and hardware square-root in the kernels. Fused wherever that costs nothing or the
-        /// scalar tier needs it, so every native tier gives the same bits. On WASM, `mul_add_fused` is
-        /// software unless the engine fuses, so it stays relaxed there unless `precise-portable` asks for
-        /// the same bits.
-        pub(crate) trait Mla: Sized {
+        /// Width-generic `f32` SIMD vector operations for shared x4/x8/x16 kernels.
+        ///
+        /// Every method is `#[inline(always)]` so LLVM monomorphizes and inlines the
+        /// generic kernels directly into the enclosing `#[target_feature]` function
+        /// with zero abstraction overhead.
+        pub(crate) trait SimdF32<
+            const N: usize,
+        >: Copy + Add<
+                Output = Self,
+            > + Sub<
+                Output = Self,
+            > + Mul<
+                Output = Self,
+            > + Div<
+                Output = Self,
+            > + BitAnd<Output = Self> + BitOr<Output = Self> + Neg<Output = Self> {
+            type Token: Copy + F32ScalarBackend;
+            fn zero(t: Self::Token) -> Self;
+            fn splat(t: Self::Token, v: f32) -> Self;
+            fn from_array(t: Self::Token, a: [f32; N]) -> Self;
+            fn load(t: Self::Token, src: &[f32; N]) -> Self;
+            fn from_u16(t: Self::Token, src: &[u16; N]) -> Self;
+            fn to_array(self) -> [f32; N];
+            fn store(self, dst: &mut [f32; N]);
+            fn broadcast_rgba_alpha(self) -> Self;
+            fn with_rgba_alpha(self, original: Self) -> Self;
+            fn abs(self) -> Self;
+            fn round_nearest(self) -> Self;
+            fn recip_approx(self) -> Self;
+            fn min_val(self, rhs: Self) -> Self;
+            fn min_fast(self, rhs: Self) -> Self;
+            /// Clamp to `[0.0, 1.0]`, mapping `<= 0.0` and all `NaN` (including sNaN)
+            /// to `+0.0`.
+            ///
+            /// On AArch64, `min_fast(one)` runs before (and in parallel with) the
+            /// ordered `> 0.0` mask so LLVM 22 cannot fold `v & (v > 0.0)` back into
+            /// `fmaxnm` (issue #42).
+            fn clamp_zero_one(self, one: Self) -> Self;
+            /// Clamp `<= 0.0` and `NaN` to `+0.0`.
+            ///
+            /// x86 and WASM select the non-NaN right operand directly; NEON uses an
+            /// ordered mask so signalling NaNs also map to `+0.0`.
+            fn floor_zero(self) -> Self;
+            fn simd_lt(self, rhs: Self) -> Self;
+            fn simd_le(self, rhs: Self) -> Self;
+            fn simd_gt(self, rhs: Self) -> Self;
+            fn simd_ge(self, rhs: Self) -> Self;
+            fn simd_ne(self, rhs: Self) -> Self;
+            fn blend(mask: Self, if_true: Self, if_false: Self) -> Self;
+            /// Multiply-add with the crate's rounding policy: fused on native and
+            /// `precise-portable`, relaxed on default WASM.
             fn mla(self, a: Self, b: Self) -> Self;
+            fn mul_add_relaxed(self, a: Self, b: Self) -> Self;
+            fn mul_neg_add_relaxed(self, a: Self, b: Self) -> Self;
+            /// Hardware square root (consistent across SIMD and scalar tiers).
             fn fast_sqrt(self) -> Self;
         }
-        impl<T: F32x4Backend> Mla for f32x4<T> {
+        /// Extension of [`SimdF32`] for mask reductions, integer conversions, and
+        /// `magemath::SimdMath` operations (requires `F32xNConvert`).
+        pub(crate) trait SimdF32Mask<const N: usize>: SimdF32<N> + magemath::SimdMath {
+            fn any_true(self) -> bool;
+            fn to_u16_trunc(self) -> [u16; N];
+            fn to_i32_trunc_masked_12(self) -> [i32; N];
+        }
+        impl<T: F32x4Backend> SimdF32<4> for f32x4<T> {
+            type Token = T;
+            #[inline(always)]
+            fn zero(t: T) -> Self {
+                Self::zero_t(t)
+            }
+            #[inline(always)]
+            fn splat(t: T, v: f32) -> Self {
+                Self::splat_t(t, v)
+            }
+            #[inline(always)]
+            fn from_array(t: T, a: [f32; 4]) -> Self {
+                Self::from_array_t(t, a)
+            }
+            #[inline(always)]
+            fn load(t: T, src: &[f32; 4]) -> Self {
+                Self::load_t(t, src)
+            }
+            #[inline(always)]
+            fn from_u16(t: T, src: &[u16; 4]) -> Self {
+                Self::from_u16_t(t, src)
+            }
+            #[inline(always)]
+            fn to_array(self) -> [f32; 4] {
+                f32x4::to_array(self)
+            }
+            #[inline(always)]
+            fn store(self, dst: &mut [f32; 4]) {
+                f32x4::store(self, dst);
+            }
+            #[inline(always)]
+            fn broadcast_rgba_alpha(self) -> Self {
+                f32x4::broadcast_rgba_alpha(self)
+            }
+            #[inline(always)]
+            fn with_rgba_alpha(self, original: Self) -> Self {
+                f32x4::with_rgba_alpha(self, original)
+            }
+            #[inline(always)]
+            fn abs(self) -> Self {
+                f32x4::abs(self)
+            }
+            #[inline(always)]
+            fn round_nearest(self) -> Self {
+                f32x4::round(self)
+            }
+            #[inline(always)]
+            fn recip_approx(self) -> Self {
+                const APPROX: u32 = magetypes::numerics::RecipOptions::new()
+                    .approx()
+                    .bits();
+                self.recip_with::<APPROX>()
+            }
+            #[inline(always)]
+            fn min_val(self, rhs: Self) -> Self {
+                f32x4::min(self, rhs)
+            }
+            #[inline(always)]
+            fn min_fast(self, rhs: Self) -> Self {
+                f32x4::min_fast(self, rhs)
+            }
+            #[inline(always)]
+            fn clamp_zero_one(self, one: Self) -> Self {
+                let zero = Self::zero_t(self.token());
+                { self.min_fast(one) & self.simd_gt(zero) }
+            }
+            #[inline(always)]
+            fn floor_zero(self) -> Self {
+                let zero = Self::zero_t(self.token());
+                { self & self.simd_gt(zero) }
+            }
+            #[inline(always)]
+            fn simd_lt(self, rhs: Self) -> Self {
+                f32x4::simd_lt(self, rhs)
+            }
+            #[inline(always)]
+            fn simd_le(self, rhs: Self) -> Self {
+                f32x4::simd_le(self, rhs)
+            }
+            #[inline(always)]
+            fn simd_gt(self, rhs: Self) -> Self {
+                f32x4::simd_gt(self, rhs)
+            }
+            #[inline(always)]
+            fn simd_ge(self, rhs: Self) -> Self {
+                f32x4::simd_ge(self, rhs)
+            }
+            #[inline(always)]
+            fn simd_ne(self, rhs: Self) -> Self {
+                f32x4::simd_ne(self, rhs)
+            }
+            #[inline(always)]
+            fn blend(mask: Self, if_true: Self, if_false: Self) -> Self {
+                f32x4::blend(mask, if_true, if_false)
+            }
             #[inline(always)]
             fn mla(self, a: Self, b: Self) -> Self {
                 if USE_FUSED_MATH {
@@ -540,6 +448,14 @@ pub mod tf {
                 } else {
                     self.mul_add_relaxed(a, b)
                 }
+            }
+            #[inline(always)]
+            fn mul_add_relaxed(self, a: Self, b: Self) -> Self {
+                f32x4::mul_add_relaxed(self, a, b)
+            }
+            #[inline(always)]
+            fn mul_neg_add_relaxed(self, a: Self, b: Self) -> Self {
+                f32x4::mul_neg_add_relaxed(self, a, b)
             }
             #[inline(always)]
             fn fast_sqrt(self) -> Self {
@@ -551,152 +467,43 @@ pub mod tf {
                 }
             }
         }
-        impl<T: F32x8Backend> Mla for f32x8<T> {
+        impl<T: F32x4Convert> SimdF32Mask<4> for f32x4<T> {
             #[inline(always)]
-            fn mla(self, a: Self, b: Self) -> Self {
-                if USE_FUSED_MATH {
-                    self.mul_add_fused(a, b)
-                } else {
-                    self.mul_add_relaxed(a, b)
-                }
+            fn any_true(self) -> bool {
+                self.bitcast_to_i32().any_true()
             }
             #[inline(always)]
-            fn fast_sqrt(self) -> Self {
-                let t = self.token();
-                if t.as_scalar().is_some() {
-                    Self::from_array_t(t, self.to_array().map(crate::mlaf::hw_sqrt_f32))
-                } else {
-                    self.sqrt()
-                }
-            }
-        }
-        impl<T: F32x16Backend> Mla for f32x16<T> {
-            #[inline(always)]
-            fn mla(self, a: Self, b: Self) -> Self {
-                if USE_FUSED_MATH {
-                    self.mul_add_fused(a, b)
-                } else {
-                    self.mul_add_relaxed(a, b)
-                }
+            fn to_u16_trunc(self) -> [u16; 4] {
+                const TRUNC: u32 = magetypes::numerics::IntConvert::new()
+                    .trunc()
+                    .in_range()
+                    .bits();
+                self.to_u16_with::<TRUNC>()
             }
             #[inline(always)]
-            fn fast_sqrt(self) -> Self {
-                let t = self.token();
-                if t.as_scalar().is_some() {
-                    Self::from_array_t(t, self.to_array().map(crate::mlaf::hw_sqrt_f32))
-                } else {
-                    self.sqrt()
-                }
+            fn to_i32_trunc_masked_12(self) -> [i32; 4] {
+                const TRUNC: u32 = magetypes::numerics::IntConvert::new()
+                    .trunc()
+                    .in_range()
+                    .bits();
+                let mask = i32x4::splat_t(self.token(), 0xFFF);
+                (self.to_i32_with::<TRUNC>() & mask).to_array()
             }
         }
-        #[allow(dead_code)]
+        /// Evaluate a polynomial using Horner's method on any width `SimdF32<N>`.
         #[inline(always)]
-        pub(crate) fn eval_poly_x4<T: F32x4Backend, const N: usize>(
-            t: T,
-            x: f32x4<T>,
-            coefficients: [f32; N],
-        ) -> f32x4<T> {
-            let (&last, rest) = coefficients.split_last().expect("nonempty polynomial");
-            rest.iter()
-                .rev()
-                .fold(
-                    f32x4::splat_t(t, last),
-                    |acc, &coefficient| { acc.mla(x, f32x4::splat_t(t, coefficient)) },
-                )
+        pub(crate) fn eval_poly<V: SimdF32<N>, const N: usize, const P: usize>(
+            t: V::Token,
+            x: V,
+            coefficients: [f32; P],
+        ) -> V {
+            let mut acc = V::splat(t, coefficients[P - 1]);
+            let mut i = P - 1;
+            while i > 0 {
+                i -= 1;
+                acc = acc.mla(x, V::splat(t, coefficients[i]));
+            }
+            acc
         }
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn eval_poly_x8<T: F32x8Backend, const N: usize>(
-            t: T,
-            x: f32x8<T>,
-            coefficients: [f32; N],
-        ) -> f32x8<T> {
-            let (&last, rest) = coefficients.split_last().expect("nonempty polynomial");
-            rest.iter()
-                .rev()
-                .fold(
-                    f32x8::splat_t(t, last),
-                    |acc, &coefficient| { acc.mla(x, f32x8::splat_t(t, coefficient)) },
-                )
-        }
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn eval_poly_x16<T: F32x16Backend, const N: usize>(
-            t: T,
-            x: f32x16<T>,
-            coefficients: [f32; N],
-        ) -> f32x16<T> {
-            let (&last, rest) = coefficients.split_last().expect("nonempty polynomial");
-            rest.iter()
-                .rev()
-                .fold(
-                    f32x16::splat_t(t, last),
-                    |acc, &coefficient| { acc.mla(x, f32x16::splat_t(t, coefficient)) },
-                )
-        }
-    }
-    pub(crate) mod srgb {
-        //! sRGB transfer function — generic SIMD wrappers.
-        //!
-        //! Scalar sRGB delegates to `crate::rational_poly` (C0-continuous rational polynomial).
-        //! SIMD versions use the same polynomial coefficients inline.
-        use magetypes::simd::backends::F32x4Convert;
-        use magetypes::simd::generic::f32x4;
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn srgb_to_linear_x4<T: F32x4Convert>(t: T, v: f32x4<T>) -> f32x4<T> {
-            f32x4::from_array_t(
-                t,
-                crate::kernels::float::x4::srgb_to_linear(t, v.to_array()),
-            )
-        }
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn linear_to_srgb_x4<T: F32x4Convert>(t: T, v: f32x4<T>) -> f32x4<T> {
-            f32x4::from_array_t(
-                t,
-                crate::kernels::float::x4::linear_to_srgb(t, v.to_array()),
-            )
-        }
-        use magetypes::simd::backends::F32x8Convert;
-        use magetypes::simd::generic::f32x8;
-        #[inline(always)]
-        pub(crate) fn srgb_to_linear_x8<T: F32x8Convert>(t: T, v: f32x8<T>) -> f32x8<T> {
-            f32x8::from_array_t(
-                t,
-                crate::kernels::float::x8::srgb_to_linear(t, v.to_array()),
-            )
-        }
-        #[inline(always)]
-        pub(crate) fn linear_to_srgb_x8<T: F32x8Convert>(t: T, v: f32x8<T>) -> f32x8<T> {
-            f32x8::from_array_t(
-                t,
-                crate::kernels::float::x8::linear_to_srgb(t, v.to_array()),
-            )
-        }
-    }
-    /// sRGB EOTF: encoded → linear. Rational polynomial, max error ~5e-7.
-    ///
-    /// Uses rational polynomial fitted to C0-continuous sRGB — no `powf()` calls.
-    /// Equivalent to `crate::rational_poly::srgb_to_linear_fast`.
-    #[deprecated(
-        since = "0.6.13",
-        note = "use linear_srgb::default::srgb_to_linear instead; linear_srgb::tf will be removed in 0.7.0"
-    )]
-    #[inline(always)]
-    pub fn srgb_to_linear(v: f32) -> f32 {
-        crate::rational_poly::srgb_to_linear_fast(v)
-    }
-    /// sRGB inverse EOTF: linear → encoded. Rational polynomial, max error ~5e-7.
-    ///
-    /// Uses sqrt + libjxl rational polynomial — no `powf()` calls.
-    /// Equivalent to `crate::rational_poly::linear_to_srgb_fast`.
-    #[deprecated(
-        since = "0.6.13",
-        note = "use linear_srgb::default::linear_to_srgb instead; linear_srgb::tf will be removed in 0.7.0"
-    )]
-    #[inline(always)]
-    pub fn linear_to_srgb(v: f32) -> f32 {
-        crate::rational_poly::linear_to_srgb_fast(v)
     }
 }

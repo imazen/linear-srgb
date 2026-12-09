@@ -3,10 +3,9 @@
 // Target: aarch64-unknown-linux-gnu; preset: default; module: target_features
 // Library features: avx512, default, std
 // Providers: archmage 0.9.33, archmage-macros 0.9.33, magetypes 0.9.33, magemath 0.1.1
-// Resolution lock SHA-256: 9cf698a3dc5e3bc02aea9ce8398752c28dfb41ecc05f6f9c863194936fe047b2
+// Resolution lock SHA-256: 8638f381aaada296148d4c5838243dddcaa8688de0fd533abf79bb261acb220c
 // Baseline target features; RUSTFLAGS overrides cleared.
 
-#[allow(deprecated)]
 pub mod target_features {
     //! Conversions for callers already compiled with the required CPU features.
     //!
@@ -51,9 +50,8 @@ pub mod target_features {
     //! # Names and requirements
     //!
     //! Width modules describe array size, not CPU detection: `x4` and `x8`.
-    //! `x8` is available on x86-64, matching its deprecated token API. Suffixes
-    //! specify the required feature context. `x4` on x86 still requires V3,
-    //! despite operating on four values.
+    //! `x8` is available on x86-64. Suffixes specify the required feature context.
+    //! `x4` on x86 still requires V3, despite operating on four values.
     //!
     //! | Suffix | Required `target_feature(enable = "…")` |
     //! | --- | --- |
@@ -62,36 +60,22 @@ pub mod target_features {
     //! | `_wasm128` | `simd128` (WebAssembly) |
     //! | `_scalar` | None |
     //!
-    //! The deprecated `tokens::x4` and `tokens::x8` functions forward here and retain the same
-    //! conversion, clamping, rounding and slice-length contracts. Transfer curves other than
-    //! the base sRGB/gamma operations require Cargo feature `transfer`. They do not
-    //! inspect the CPU or select a fallback. The internal SIMD dependencies may
-    //! change independently of the caller's copies; only the feature requirements
-    //! and ordinary Rust input/output types cross this boundary.
-    //! # Replacement scope
+    //! Transfer curves other than the base sRGB/gamma operations require Cargo
+    //! feature `transfer`. These entry points do not inspect the CPU or select a
+    //! fallback. The internal SIMD dependencies may change independently of the
+    //! caller's copies; only the feature requirements and ordinary Rust
+    //! input/output types cross this boundary.
     //!
-    //! Each public function replaces the same function in `tokens::x4` or
-    //! `tokens::x8`, omitting its token argument. Additional widths, tiers and
-    //! scalar fallbacks used by internal dispatch are crate-private.
-    //! `tokens::x16` is deprecated without a direct replacement. Ordinary callers
-    //! can use [`crate::default`] for dispatched slice conversions.
-    //!
-    //! The internal sixteen-value entry points are not a public API:
-    //!
-    //! ```compile_fail,E0603
-    //! use linear_srgb::target_features::x16;
-    //! ```
-    //!
-    //! Internal fallbacks also stay outside the public replacement surface:
-    //!
-    //! ```compile_fail,E0603
-    //! let _ = linear_srgb::target_features::x4::srgb_to_linear_scalar([0.5; 4]);
-    //! ```
+    //! For dispatched 16-wide AVX-512 and cross-tier slice conversions, use
+    //! [`crate::default`].
     /// Four-value arrays, or slices processed four values at a time.
     pub mod x4 {
+        //! Four-lane target-feature entry points.
+        use crate::kernels::float as kf;
+        use magetypes::simd::generic::f32x4;
         #[target_feature(enable = "neon")]
         #[inline]
-        ///CPU-feature entry point corresponding to [`crate::tokens::x4::srgb_to_linear_neon`] without its token argument. See [calling context](crate::target_features#calling-context) for required CPU features.
+        ///CPU-feature entry point for `x4::srgb_to_linear_neon`. See [calling context](crate::target_features#calling-context) for required CPU features.
         ///
         /// # Safety
         ///
@@ -99,17 +83,14 @@ pub mod target_features {
         /// enabling all required CPU features (see the module's feature table).
         /// Use a matching feature function; ordinary callers should use
         /// [`crate::default`]. No token argument or `unsafe` block is needed
-        /// inside that matching context. WASM validates SIMD at module load;
-        /// scalar variants have no CPU requirements.
+        /// inside that matching context. WASM validates SIMD at module load.
         pub fn srgb_to_linear_neon(values: [f32; 4]) -> [f32; 4] {
-            crate::kernels::x4::srgb_to_linear_neon(
-                <archmage::NeonToken>::from_context(),
-                values,
-            )
+            let t = <archmage::NeonToken>::from_context();
+            kf::srgb_to_linear::<f32x4<_>, 4>(t, values)
         }
         #[target_feature(enable = "neon")]
         #[inline]
-        ///CPU-feature entry point corresponding to [`crate::tokens::x4::srgb_to_linear_slice_neon`] without its token argument. See [calling context](crate::target_features#calling-context) for required CPU features.
+        ///CPU-feature entry point for `x4::srgb_to_linear_slice_neon`. See [calling context](crate::target_features#calling-context) for required CPU features.
         ///
         /// # Safety
         ///
@@ -117,17 +98,14 @@ pub mod target_features {
         /// enabling all required CPU features (see the module's feature table).
         /// Use a matching feature function; ordinary callers should use
         /// [`crate::default`]. No token argument or `unsafe` block is needed
-        /// inside that matching context. WASM validates SIMD at module load;
-        /// scalar variants have no CPU requirements.
+        /// inside that matching context. WASM validates SIMD at module load.
         pub fn srgb_to_linear_slice_neon(values: &mut [f32]) {
-            crate::kernels::x4::srgb_to_linear_slice_neon(
-                <archmage::NeonToken>::from_context(),
-                values,
-            )
+            let t = <archmage::NeonToken>::from_context();
+            kf::srgb_to_linear_slice::<f32x4<_>, 4>(t, values)
         }
         #[target_feature(enable = "neon")]
         #[inline]
-        ///CPU-feature entry point corresponding to [`crate::tokens::x4::linear_to_srgb_neon`] without its token argument. See [calling context](crate::target_features#calling-context) for required CPU features.
+        ///CPU-feature entry point for `x4::linear_to_srgb_neon`. See [calling context](crate::target_features#calling-context) for required CPU features.
         ///
         /// # Safety
         ///
@@ -135,17 +113,14 @@ pub mod target_features {
         /// enabling all required CPU features (see the module's feature table).
         /// Use a matching feature function; ordinary callers should use
         /// [`crate::default`]. No token argument or `unsafe` block is needed
-        /// inside that matching context. WASM validates SIMD at module load;
-        /// scalar variants have no CPU requirements.
+        /// inside that matching context. WASM validates SIMD at module load.
         pub fn linear_to_srgb_neon(values: [f32; 4]) -> [f32; 4] {
-            crate::kernels::x4::linear_to_srgb_neon(
-                <archmage::NeonToken>::from_context(),
-                values,
-            )
+            let t = <archmage::NeonToken>::from_context();
+            kf::linear_to_srgb::<f32x4<_>, 4>(t, values)
         }
         #[target_feature(enable = "neon")]
         #[inline]
-        ///CPU-feature entry point corresponding to [`crate::tokens::x4::linear_to_srgb_slice_neon`] without its token argument. See [calling context](crate::target_features#calling-context) for required CPU features.
+        ///CPU-feature entry point for `x4::linear_to_srgb_slice_neon`. See [calling context](crate::target_features#calling-context) for required CPU features.
         ///
         /// # Safety
         ///
@@ -153,17 +128,14 @@ pub mod target_features {
         /// enabling all required CPU features (see the module's feature table).
         /// Use a matching feature function; ordinary callers should use
         /// [`crate::default`]. No token argument or `unsafe` block is needed
-        /// inside that matching context. WASM validates SIMD at module load;
-        /// scalar variants have no CPU requirements.
+        /// inside that matching context. WASM validates SIMD at module load.
         pub fn linear_to_srgb_slice_neon(values: &mut [f32]) {
-            crate::kernels::x4::linear_to_srgb_slice_neon(
-                <archmage::NeonToken>::from_context(),
-                values,
-            )
+            let t = <archmage::NeonToken>::from_context();
+            kf::linear_to_srgb_slice::<f32x4<_>, 4>(t, values)
         }
         #[target_feature(enable = "neon")]
         #[inline]
-        ///CPU-feature entry point corresponding to [`crate::tokens::x4::srgb_to_linear_extended_neon`] without its token argument. See [calling context](crate::target_features#calling-context) for required CPU features.
+        ///CPU-feature entry point for `x4::srgb_to_linear_extended_neon`. See [calling context](crate::target_features#calling-context) for required CPU features.
         ///
         /// # Safety
         ///
@@ -171,17 +143,14 @@ pub mod target_features {
         /// enabling all required CPU features (see the module's feature table).
         /// Use a matching feature function; ordinary callers should use
         /// [`crate::default`]. No token argument or `unsafe` block is needed
-        /// inside that matching context. WASM validates SIMD at module load;
-        /// scalar variants have no CPU requirements.
+        /// inside that matching context. WASM validates SIMD at module load.
         pub fn srgb_to_linear_extended_neon(values: [f32; 4]) -> [f32; 4] {
-            crate::kernels::x4::srgb_to_linear_extended_neon(
-                <archmage::NeonToken>::from_context(),
-                values,
-            )
+            let t = <archmage::NeonToken>::from_context();
+            kf::srgb_to_linear_extended::<f32x4<_>, 4>(t, values)
         }
         #[target_feature(enable = "neon")]
         #[inline]
-        ///CPU-feature entry point corresponding to [`crate::tokens::x4::linear_to_srgb_extended_neon`] without its token argument. See [calling context](crate::target_features#calling-context) for required CPU features.
+        ///CPU-feature entry point for `x4::linear_to_srgb_extended_neon`. See [calling context](crate::target_features#calling-context) for required CPU features.
         ///
         /// # Safety
         ///
@@ -189,17 +158,14 @@ pub mod target_features {
         /// enabling all required CPU features (see the module's feature table).
         /// Use a matching feature function; ordinary callers should use
         /// [`crate::default`]. No token argument or `unsafe` block is needed
-        /// inside that matching context. WASM validates SIMD at module load;
-        /// scalar variants have no CPU requirements.
+        /// inside that matching context. WASM validates SIMD at module load.
         pub fn linear_to_srgb_extended_neon(values: [f32; 4]) -> [f32; 4] {
-            crate::kernels::x4::linear_to_srgb_extended_neon(
-                <archmage::NeonToken>::from_context(),
-                values,
-            )
+            let t = <archmage::NeonToken>::from_context();
+            kf::linear_to_srgb_extended::<f32x4<_>, 4>(t, values)
         }
         #[target_feature(enable = "neon")]
         #[inline]
-        ///CPU-feature entry point corresponding to [`crate::tokens::x4::gamma_to_linear_neon`] without its token argument. See [calling context](crate::target_features#calling-context) for required CPU features.
+        ///CPU-feature entry point for `x4::gamma_to_linear_neon`. See [calling context](crate::target_features#calling-context) for required CPU features.
         ///
         /// # Safety
         ///
@@ -207,18 +173,14 @@ pub mod target_features {
         /// enabling all required CPU features (see the module's feature table).
         /// Use a matching feature function; ordinary callers should use
         /// [`crate::default`]. No token argument or `unsafe` block is needed
-        /// inside that matching context. WASM validates SIMD at module load;
-        /// scalar variants have no CPU requirements.
+        /// inside that matching context. WASM validates SIMD at module load.
         pub fn gamma_to_linear_neon(values: [f32; 4], gamma: f32) -> [f32; 4] {
-            crate::kernels::x4::gamma_to_linear_neon(
-                <archmage::NeonToken>::from_context(),
-                values,
-                gamma,
-            )
+            let t = <archmage::NeonToken>::from_context();
+            kf::gamma_to_linear::<f32x4<_>, 4>(t, values, gamma)
         }
         #[target_feature(enable = "neon")]
         #[inline]
-        ///CPU-feature entry point corresponding to [`crate::tokens::x4::gamma_to_linear_slice_neon`] without its token argument. See [calling context](crate::target_features#calling-context) for required CPU features.
+        ///CPU-feature entry point for `x4::gamma_to_linear_slice_neon`. See [calling context](crate::target_features#calling-context) for required CPU features.
         ///
         /// # Safety
         ///
@@ -226,18 +188,14 @@ pub mod target_features {
         /// enabling all required CPU features (see the module's feature table).
         /// Use a matching feature function; ordinary callers should use
         /// [`crate::default`]. No token argument or `unsafe` block is needed
-        /// inside that matching context. WASM validates SIMD at module load;
-        /// scalar variants have no CPU requirements.
+        /// inside that matching context. WASM validates SIMD at module load.
         pub fn gamma_to_linear_slice_neon(values: &mut [f32], gamma: f32) {
-            crate::kernels::x4::gamma_to_linear_slice_neon(
-                <archmage::NeonToken>::from_context(),
-                values,
-                gamma,
-            )
+            let t = <archmage::NeonToken>::from_context();
+            kf::gamma_to_linear_slice::<f32x4<_>, 4>(t, values, gamma)
         }
         #[target_feature(enable = "neon")]
         #[inline]
-        ///CPU-feature entry point corresponding to [`crate::tokens::x4::linear_to_gamma_neon`] without its token argument. See [calling context](crate::target_features#calling-context) for required CPU features.
+        ///CPU-feature entry point for `x4::linear_to_gamma_neon`. See [calling context](crate::target_features#calling-context) for required CPU features.
         ///
         /// # Safety
         ///
@@ -245,18 +203,14 @@ pub mod target_features {
         /// enabling all required CPU features (see the module's feature table).
         /// Use a matching feature function; ordinary callers should use
         /// [`crate::default`]. No token argument or `unsafe` block is needed
-        /// inside that matching context. WASM validates SIMD at module load;
-        /// scalar variants have no CPU requirements.
+        /// inside that matching context. WASM validates SIMD at module load.
         pub fn linear_to_gamma_neon(values: [f32; 4], gamma: f32) -> [f32; 4] {
-            crate::kernels::x4::linear_to_gamma_neon(
-                <archmage::NeonToken>::from_context(),
-                values,
-                gamma,
-            )
+            let t = <archmage::NeonToken>::from_context();
+            kf::linear_to_gamma::<f32x4<_>, 4>(t, values, gamma)
         }
         #[target_feature(enable = "neon")]
         #[inline]
-        ///CPU-feature entry point corresponding to [`crate::tokens::x4::linear_to_gamma_slice_neon`] without its token argument. See [calling context](crate::target_features#calling-context) for required CPU features.
+        ///CPU-feature entry point for `x4::linear_to_gamma_slice_neon`. See [calling context](crate::target_features#calling-context) for required CPU features.
         ///
         /// # Safety
         ///
@@ -264,344 +218,20 @@ pub mod target_features {
         /// enabling all required CPU features (see the module's feature table).
         /// Use a matching feature function; ordinary callers should use
         /// [`crate::default`]. No token argument or `unsafe` block is needed
-        /// inside that matching context. WASM validates SIMD at module load;
-        /// scalar variants have no CPU requirements.
+        /// inside that matching context. WASM validates SIMD at module load.
         pub fn linear_to_gamma_slice_neon(values: &mut [f32], gamma: f32) {
-            crate::kernels::x4::linear_to_gamma_slice_neon(
-                <archmage::NeonToken>::from_context(),
-                values,
-                gamma,
-            )
+            let t = <archmage::NeonToken>::from_context();
+            kf::linear_to_gamma_slice::<f32x4<_>, 4>(t, values, gamma)
         }
-        ///CPU-feature entry point corresponding to [`crate::tokens::x4::srgb_to_linear_extended_scalar`] without its token argument. See [calling context](crate::target_features#calling-context) for required CPU features.
-        ///
-        /// # Safety
-        ///
-        /// On native targets rustc permits a safe call only from a function
-        /// enabling all required CPU features (see the module's feature table).
-        /// Use a matching feature function; ordinary callers should use
-        /// [`crate::default`]. No token argument or `unsafe` block is needed
-        /// inside that matching context. WASM validates SIMD at module load;
-        /// scalar variants have no CPU requirements.
+        /// Scalar fallback entry point for extended-range sRGB to linear (`[f32; 4]`).
         #[inline]
         pub fn srgb_to_linear_extended_scalar(values: [f32; 4]) -> [f32; 4] {
-            crate::kernels::x4::srgb_to_linear_extended_scalar(
-                <archmage::ScalarToken>::from_context(),
-                values,
-            )
+            kf::srgb_to_linear_extended::<f32x4<_>, 4>(archmage::ScalarToken, values)
         }
-        ///CPU-feature entry point corresponding to [`crate::tokens::x4::linear_to_srgb_extended_scalar`] without its token argument. See [calling context](crate::target_features#calling-context) for required CPU features.
-        ///
-        /// # Safety
-        ///
-        /// On native targets rustc permits a safe call only from a function
-        /// enabling all required CPU features (see the module's feature table).
-        /// Use a matching feature function; ordinary callers should use
-        /// [`crate::default`]. No token argument or `unsafe` block is needed
-        /// inside that matching context. WASM validates SIMD at module load;
-        /// scalar variants have no CPU requirements.
+        /// Scalar fallback entry point for extended-range linear to sRGB (`[f32; 4]`).
         #[inline]
         pub fn linear_to_srgb_extended_scalar(values: [f32; 4]) -> [f32; 4] {
-            crate::kernels::x4::linear_to_srgb_extended_scalar(
-                <archmage::ScalarToken>::from_context(),
-                values,
-            )
-        }
-        /// Convert 4 values; see the module calling-context requirements.
-        #[inline]
-        pub(crate) fn srgb_to_linear_scalar(values: [f32; 4]) -> [f32; 4] {
-            crate::kernels::float::x4::srgb_to_linear(archmage::ScalarToken, values)
-        }
-        /// Convert 4 values; see the module calling-context requirements.
-        #[inline]
-        pub(crate) fn linear_to_srgb_scalar(values: [f32; 4]) -> [f32; 4] {
-            crate::kernels::float::x4::linear_to_srgb(archmage::ScalarToken, values)
-        }
-        /// Convert 4 values; see the module calling-context requirements.
-        #[inline]
-        pub(crate) fn gamma_to_linear_scalar(values: [f32; 4], gamma: f32) -> [f32; 4] {
-            crate::kernels::float::x4::gamma_to_linear(
-                archmage::ScalarToken,
-                values,
-                gamma,
-            )
-        }
-        /// Convert 4 values; see the module calling-context requirements.
-        #[inline]
-        pub(crate) fn linear_to_gamma_scalar(values: [f32; 4], gamma: f32) -> [f32; 4] {
-            crate::kernels::float::x4::linear_to_gamma(
-                archmage::ScalarToken,
-                values,
-                gamma,
-            )
-        }
-        #[target_feature(enable = "neon")]
-        #[inline]
-        /// Convert all values, including a final partial array.
-        pub(crate) fn srgb_to_linear_extended_slice_neon(values: &mut [f32]) {
-            crate::kernels::float::x4::srgb_to_linear_extended_slice(
-                archmage::NeonToken::from_context(),
-                values,
-            );
-        }
-        #[target_feature(enable = "neon")]
-        #[inline]
-        /// Convert all values, including a final partial array.
-        pub(crate) fn linear_to_srgb_extended_slice_neon(values: &mut [f32]) {
-            crate::kernels::float::x4::linear_to_srgb_extended_slice(
-                archmage::NeonToken::from_context(),
-                values,
-            );
-        }
-    }
-    pub(crate) mod x8 {}
-    /// Internal wide dispatch and compatibility entry points.
-    pub(crate) mod x16 {
-        /// Convert 16 values; see the module calling-context requirements.
-        #[inline]
-        pub(crate) fn srgb_to_linear_scalar(values: [f32; 16]) -> [f32; 16] {
-            let mut output = [0.0; 16];
-            for (src, dst) in values
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .zip(output.as_chunks_mut::<4>().0)
-            {
-                let converted = super::x4::srgb_to_linear_scalar(*src);
-                dst.copy_from_slice(&converted);
-            }
-            output
-        }
-        /// Convert all values, including a final partial array.
-        #[inline]
-        pub(crate) fn srgb_to_linear_slice_scalar(values: &mut [f32]) {
-            crate::kernels::scalar_slice::<
-                16,
-            >(values, srgb_to_linear_scalar, crate::lanes::srgb_to_linear);
-        }
-        /// Convert 16 values; see the module calling-context requirements.
-        #[inline]
-        pub(crate) fn linear_to_srgb_scalar(values: [f32; 16]) -> [f32; 16] {
-            let mut output = [0.0; 16];
-            for (src, dst) in values
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .zip(output.as_chunks_mut::<4>().0)
-            {
-                let converted = super::x4::linear_to_srgb_scalar(*src);
-                dst.copy_from_slice(&converted);
-            }
-            output
-        }
-        /// Convert all values, including a final partial array.
-        #[inline]
-        pub(crate) fn linear_to_srgb_slice_scalar(values: &mut [f32]) {
-            crate::kernels::scalar_slice::<
-                16,
-            >(values, linear_to_srgb_scalar, crate::lanes::linear_to_srgb);
-        }
-        /// Convert 16 values; see the module calling-context requirements.
-        #[inline]
-        pub(crate) fn srgb_to_linear_extended_scalar(values: [f32; 16]) -> [f32; 16] {
-            let mut output = [0.0; 16];
-            for (src, dst) in values
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .zip(output.as_chunks_mut::<4>().0)
-            {
-                let converted = super::x4::srgb_to_linear_extended_scalar(*src);
-                dst.copy_from_slice(&converted);
-            }
-            output
-        }
-        /// Convert all values, including a final partial array.
-        #[inline]
-        pub(crate) fn srgb_to_linear_extended_slice_scalar(values: &mut [f32]) {
-            crate::kernels::scalar_slice::<
-                16,
-            >(
-                values,
-                srgb_to_linear_extended_scalar,
-                crate::lanes::srgb_to_linear_extended,
-            );
-        }
-        /// Convert 16 values; see the module calling-context requirements.
-        #[inline]
-        pub(crate) fn linear_to_srgb_extended_scalar(values: [f32; 16]) -> [f32; 16] {
-            let mut output = [0.0; 16];
-            for (src, dst) in values
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .zip(output.as_chunks_mut::<4>().0)
-            {
-                let converted = super::x4::linear_to_srgb_extended_scalar(*src);
-                dst.copy_from_slice(&converted);
-            }
-            output
-        }
-        /// Convert all values, including a final partial array.
-        #[inline]
-        pub(crate) fn linear_to_srgb_extended_slice_scalar(values: &mut [f32]) {
-            crate::kernels::scalar_slice::<
-                16,
-            >(
-                values,
-                linear_to_srgb_extended_scalar,
-                crate::lanes::linear_to_srgb_extended,
-            );
-        }
-        /// Convert 16 values; see the module calling-context requirements.
-        #[inline]
-        pub(crate) fn gamma_to_linear_scalar(
-            values: [f32; 16],
-            gamma: f32,
-        ) -> [f32; 16] {
-            let mut output = [0.0; 16];
-            for (src, dst) in values
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .zip(output.as_chunks_mut::<4>().0)
-            {
-                let converted = super::x4::gamma_to_linear_scalar(*src, gamma);
-                dst.copy_from_slice(&converted);
-            }
-            output
-        }
-        /// Convert all values, including a final partial array.
-        #[inline]
-        pub(crate) fn gamma_to_linear_slice_scalar(values: &mut [f32], gamma: f32) {
-            crate::kernels::scalar_slice::<
-                16,
-            >(
-                values,
-                |chunk| gamma_to_linear_scalar(chunk, gamma),
-                |value| crate::lanes::gamma_to_linear(value, gamma),
-            );
-        }
-        /// Convert 16 values; see the module calling-context requirements.
-        #[inline]
-        pub(crate) fn linear_to_gamma_scalar(
-            values: [f32; 16],
-            gamma: f32,
-        ) -> [f32; 16] {
-            let mut output = [0.0; 16];
-            for (src, dst) in values
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .zip(output.as_chunks_mut::<4>().0)
-            {
-                let converted = super::x4::linear_to_gamma_scalar(*src, gamma);
-                dst.copy_from_slice(&converted);
-            }
-            output
-        }
-        /// Convert all values, including a final partial array.
-        #[inline]
-        pub(crate) fn linear_to_gamma_slice_scalar(values: &mut [f32], gamma: f32) {
-            crate::kernels::scalar_slice::<
-                16,
-            >(
-                values,
-                |chunk| linear_to_gamma_scalar(chunk, gamma),
-                |value| crate::lanes::linear_to_gamma(value, gamma),
-            );
-        }
-        #[target_feature(enable = "neon")]
-        #[inline]
-        /// Convert 16 values; see the module calling-context requirements.
-        pub(crate) fn srgb_to_linear_neon(values: [f32; 16]) -> [f32; 16] {
-            crate::kernels::float::x16::srgb_to_linear(
-                archmage::NeonToken::from_context(),
-                values,
-            )
-        }
-        #[target_feature(enable = "neon")]
-        #[inline]
-        /// Convert all values, including a final partial array.
-        pub(crate) fn srgb_to_linear_slice_neon(values: &mut [f32]) {
-            super::x4::srgb_to_linear_slice_neon(values);
-        }
-        #[target_feature(enable = "neon")]
-        #[inline]
-        /// Convert 16 values; see the module calling-context requirements.
-        pub(crate) fn linear_to_srgb_neon(values: [f32; 16]) -> [f32; 16] {
-            crate::kernels::float::x16::linear_to_srgb(
-                archmage::NeonToken::from_context(),
-                values,
-            )
-        }
-        #[target_feature(enable = "neon")]
-        #[inline]
-        /// Convert all values, including a final partial array.
-        pub(crate) fn linear_to_srgb_slice_neon(values: &mut [f32]) {
-            super::x4::linear_to_srgb_slice_neon(values);
-        }
-        #[target_feature(enable = "neon")]
-        #[inline]
-        /// Convert 16 values; see the module calling-context requirements.
-        pub(crate) fn srgb_to_linear_extended_neon(values: [f32; 16]) -> [f32; 16] {
-            crate::kernels::float::x16::srgb_to_linear_extended(
-                archmage::NeonToken::from_context(),
-                values,
-            )
-        }
-        #[target_feature(enable = "neon")]
-        #[inline]
-        /// Convert all values, including a final partial array.
-        pub(crate) fn srgb_to_linear_extended_slice_neon(values: &mut [f32]) {
-            super::x4::srgb_to_linear_extended_slice_neon(values);
-        }
-        #[target_feature(enable = "neon")]
-        #[inline]
-        /// Convert 16 values; see the module calling-context requirements.
-        pub(crate) fn linear_to_srgb_extended_neon(values: [f32; 16]) -> [f32; 16] {
-            crate::kernels::float::x16::linear_to_srgb_extended(
-                archmage::NeonToken::from_context(),
-                values,
-            )
-        }
-        #[target_feature(enable = "neon")]
-        #[inline]
-        /// Convert all values, including a final partial array.
-        pub(crate) fn linear_to_srgb_extended_slice_neon(values: &mut [f32]) {
-            super::x4::linear_to_srgb_extended_slice_neon(values);
-        }
-        #[target_feature(enable = "neon")]
-        #[inline]
-        /// Convert 16 values; see the module calling-context requirements.
-        pub(crate) fn gamma_to_linear_neon(values: [f32; 16], gamma: f32) -> [f32; 16] {
-            crate::kernels::float::x16::gamma_to_linear(
-                archmage::NeonToken::from_context(),
-                values,
-                gamma,
-            )
-        }
-        #[target_feature(enable = "neon")]
-        #[inline]
-        /// Convert all values, including a final partial array.
-        pub(crate) fn gamma_to_linear_slice_neon(values: &mut [f32], gamma: f32) {
-            super::x4::gamma_to_linear_slice_neon(values, gamma);
-        }
-        #[target_feature(enable = "neon")]
-        #[inline]
-        /// Convert 16 values; see the module calling-context requirements.
-        pub(crate) fn linear_to_gamma_neon(values: [f32; 16], gamma: f32) -> [f32; 16] {
-            crate::kernels::float::x16::linear_to_gamma(
-                archmage::NeonToken::from_context(),
-                values,
-                gamma,
-            )
-        }
-        #[target_feature(enable = "neon")]
-        #[inline]
-        /// Convert all values, including a final partial array.
-        pub(crate) fn linear_to_gamma_slice_neon(values: &mut [f32], gamma: f32) {
-            super::x4::linear_to_gamma_slice_neon(values, gamma);
+            kf::linear_to_srgb_extended::<f32x4<_>, 4>(archmage::ScalarToken, values)
         }
     }
 }
