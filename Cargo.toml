@@ -5,10 +5,10 @@ authors = ["Lilith River"]
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
-description = "Fast linear↔sRGB color space conversion with FMA acceleration and LUT support"
+description = "Fast, safe SIMD transfer functions for sRGB, custom gamma, BT.709, PQ, and HLG — scalar, slice, RGBA, u8/u16, no_std"
 repository = "https://github.com/imazen/linear-srgb"
 readme = "README.crates.md"
-keywords = ["color", "srgb", "linear", "gamma", "conversion"]
+keywords = ["srgb", "color", "hdr", "gamma", "simd"]
 categories = ["graphics", "multimedia::images", "no-std"]
 exclude = [
     "AGENTS.md",
