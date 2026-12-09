@@ -1,15 +1,20 @@
-//! Fast linear↔sRGB color space conversion.
+//! Fast, safe SIMD transfer functions between display-encoded and linear light.
 //!
-//! This crate provides efficient conversion between linear light values and
-//! sRGB gamma-encoded values, with multiple implementation strategies for
-//! different accuracy/performance tradeoffs.
+//! Covers **sRGB** (clamped & extended/scRGB, `f32`/`u8`/`u16`, RGBA, fused
+//! premultiply/unpremultiply), **custom gamma**, and — behind the `transfer`
+//! feature — **BT.709**, **PQ (ST 2084)**, and **HLG**. Written in safe Rust
+//! (`#![forbid(unsafe_code)]`) with `no_std` support and runtime SIMD dispatch.
 //!
 //! # Module Organization
 //!
-//! - [`default`] — **Start here.** Matching clamped sRGB f32 scalar and slice
-//!   results, SIMD batch conversion, and integer conversion.
-//! - [`precise`] — Formula-based sRGB with C0-continuous constants, f32/f64 and extended range.
-//! - [`target_features`] — Array/slice conversions inside matching CPU-feature functions.
+//! - [`default`] — **Start here.** Scalar and SIMD slice conversions for sRGB,
+//!   custom gamma, and (with `transfer`) BT.709, PQ (including fast `u16`
+//!   slice/RGBA encode), and HLG, plus integer sRGB paths and RGBA helpers.
+//! - [`precise`] — Formula-based `f32`/`f64` sRGB, extended range, custom
+//!   gamma, and (with `transfer`) reference PQ slices and exact `f64`-rounded
+//!   PQ `u8`/`u16` encoders.
+//! - [`target_features`] — Token-free `x4`/`x8` array and slice conversions
+//!   for callers already inside a matching CPU-feature context.
 //! - [`lut`] — Lookup tables for custom bit depths (10-bit, 12-bit, 16-bit).
 //! - **`iec`** — IEC 61966-2-1 textbook constants (legacy interop). Requires `iec` feature.
 //!
@@ -87,6 +92,9 @@
 //! | Extended range RGBA f32 slice (alpha-preserving) | [`default::srgb_to_linear_extended_rgba_slice`] |
 //! | Custom gamma f32 slice | [`default::gamma_to_linear_slice`] |
 //! | Custom gamma RGBA f32 slice (alpha-preserving) | [`default::gamma_to_linear_rgba_slice`] |
+//! | BT.709 / PQ / HLG (`transfer` feature) | `default::{bt709,pq,hlg}_to_linear{,_slice,_rgba_slice}` |
+//! | Fast 16-bit PQ encode (`transfer` feature) | `default::linear_to_pq_u16{,_slice,_rgba_slice}` |
+//! | Exact `f64`-rounded PQ `u8`/`u16` (`transfer`) | `precise::linear_to_pq_{u8,u16}` |
 //! | Inside `#[arcane]` | `target_features::x8::srgb_to_linear_v3` |
 //! | Custom bit depth LUT | [`lut::LinearizationTable`] or [`lut::EncodingTable`] |
 //!
