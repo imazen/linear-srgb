@@ -2,12 +2,12 @@
 
 ## [Unreleased]
 
-## [0.7.1] - Unreleased
+## [0.7.1] - 2026-12-09
 
-Version `0.7.1` stages the breaking 0.7 release (`0.7.0` on crates.io was yanked),
+Version `0.7.1` ships the breaking 0.7 release (`0.7.0` on crates.io was yanked),
 removes the compatibility surfaces deprecated in `0.6.4`, `0.6.13`, and `0.6.14`,
-and simplifies internal SIMD macros, adapters, and kernels with zero numerical
-drift on retained operations.
+simplifies internal SIMD macros, adapters, and kernels with zero numerical drift
+on retained operations, and updates crate docs for the full transfer scope.
 
 ### Fixed
 
@@ -63,13 +63,17 @@ drift on retained operations.
 
 - Replaced width-stamped kernel macros across `kernels/float.rs`, `tf/bt709.rs`,
   `tf/hlg.rs`, `tf/pq.rs`, `tf/math.rs`, `tf/polynomial.rs`, and `lanes.rs`
-  with a crate-private `SimdF32<const N: usize>` trait and plain generic
-  bodies.
-- Removed generated portable `target_features` shims and redundant per-width
-  kernel wrapper modules; runtime slice dispatch targets each ISA's native
+  with a crate-private `SimdF32<const N: usize>` trait, unified slice
+  dispatchers, and plain generic bodies.
+- Removed generated portable `target_features` shims, dead `if cfg!()` branches,
+  duplicate scalar/SIMD `magemath` profiles (BT.709 and HLG), and redundant
+  per-width wrapper modules; runtime slice dispatch targets each ISA's native
   width directly (`V4 -> x16`, `V3 -> x8`, `NEON`/`WASM128 -> x4`, `Scalar ->
-  lanes`) without dead cross-width monomorphizations.
+  lanes`), cutting `--release --features transfer` `-j2` build time by 48–62%
+  and `.rlib` size by 45–52% across x86_64, aarch64, and wasm128 vs `0.6.15`.
 - Deduplicated `scalar::SRGB_U8_TO_LINEAR_LUT` to reuse `const_luts::linear_table_8()`.
+- Updated `Cargo.toml`, `README.md`, and crate docs to reflect full scope
+  (sRGB, custom gamma, BT.709, PQ, and HLG).
 - Verified bit-for-bit output identity on all retained numerical golden rows
   across `x86_64` (AVX-512 and AVX2-only), Linux `aarch64`, `wasm32-default`,
   and `wasm32-precise`.
