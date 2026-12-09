@@ -29,8 +29,6 @@ functions use platform `powf` and can differ across libm implementations.
 Extended `precise` f32 sRGB uses the same portable power as the extended
 slice functions above magnitude 8 on decode or 64 on encode. Generic
 `lut` tables and interpolation add index and interpolation error.
-`*_u16_fast` explicitly permits one-code round-trip error from its
-sqrt-indexed table.
 
 ## Row and tier fixes
 
