@@ -29,20 +29,20 @@ stub_linear_to_srgb_extended_slice:
 	ldr x8, [x8, :got_lo12:archmage::tokens::generated::arm::NEON_CACHE]
 	ldrb w8, [x8]
 	cmp w8, #1
-	b.eq .LBB17_10
+	b.eq .LBB25_11
 	cmp w8, #2
-	b.ne .LBB17_9
-.LBB17_2:
+	b.ne .LBB25_10
+.LBB25_2:
 	lsl x8, x19, #2
 	and x21, x19, #0x3
 	ands x23, x8, #0x7ffffffffffffff0
-	b.eq .LBB17_7
+	b.eq .LBB25_7
 	mov w8, #1115684864
-	mov w9, #20545
+	mov w9, #47186
 	mvni v31.4s, #128, lsl #24
 	dup v7.4s, w8
 	mov w8, #59837
-	movk w9, #15175, lsl #16
+	movk w9, #16718, lsl #16
 	movk w8, #17200, lsl #16
 	dup v16.4s, w9
 	mov w9, #60277
@@ -69,14 +69,14 @@ stub_linear_to_srgb_extended_slice:
 	movk w9, #17852, lsl #16
 	movk w8, #49027, lsl #16
 	dup v27.4s, w9
-	mov w9, #47186
+	mov w9, #20545
 	dup v23.4s, w8
 	mov w8, #60486
-	movk w9, #16718, lsl #16
+	movk w9, #15175, lsl #16
 	movk w8, #17793, lsl #16
 	dup v30.4s, w9
-	adrp x22, linear_srgb::kernels::float::x4::linear_to_srgb_extended_slice_cfg::slow::<archmage::tokens::generated::arm::NeonToken>
-	add x22, x22, :lo12:linear_srgb::kernels::float::x4::linear_to_srgb_extended_slice_cfg::slow::<archmage::tokens::generated::arm::NeonToken>
+	adrp x22, linear_srgb::kernels::float::linear_to_srgb_extended_tail::<magetypes::simd::generic::generated::f32x4_impl::f32x4<archmage::tokens::generated::arm::NeonToken>, 4, true>
+	add x22, x22, :lo12:linear_srgb::kernels::float::linear_to_srgb_extended_tail::<magetypes::simd::generic::generated::f32x4_impl::f32x4<archmage::tokens::generated::arm::NeonToken>, 4, true>
 	dup v25.4s, w8
 	mov w8, #4173
 	movk w8, #17952, lsl #16
@@ -96,14 +96,14 @@ stub_linear_to_srgb_extended_slice:
 	stp q22, q21, [sp, #128]
 	stp q28, q27, [sp, #32]
 	stp q30, q29, [sp]
-.LBB17_4:
+.LBB25_4:
 	ldr q0, [x24]
 	fabs v1.4s, v0.4s
 	stur q0, [x29, #-32]
 	fcmgt v2.4s, v1.4s, v7.4s
 	addp d2, v2.2d
 	fmov x8, d2
-	cbnz x8, .LBB17_6
+	cbnz x8, .LBB25_6
 	fsqrt v2.4s, v1.4s
 	mov v3.16b, v18.16b
 	mov v5.16b, v19.16b
@@ -128,10 +128,10 @@ stub_linear_to_srgb_extended_slice:
 	mov v6.16b, v29.16b
 	fmla v5.4s, v2.4s, v3.4s
 	fmla v6.4s, v2.4s, v4.4s
-	fcmgt v3.4s, v16.4s, v1.4s
-	fmul v1.4s, v1.4s, v30.4s
+	fmul v3.4s, v1.4s, v16.4s
+	fcmgt v1.4s, v30.4s, v1.4s
 	fdiv v2.4s, v5.4s, v6.4s
-	bif v1.16b, v2.16b, v3.16b
+	bsl v1.16b, v3.16b, v2.16b
 	bit v0.16b, v1.16b, v31.16b
 	stur q0, [x29, #-16]
 	ldur q0, [x29, #-16]
@@ -139,9 +139,9 @@ stub_linear_to_srgb_extended_slice:
 	subs x23, x23, #16
 	str q0, [x24]
 	mov x24, x8
-	b.ne .LBB17_4
-	b .LBB17_7
-.LBB17_6:
+	b.ne .LBB25_4
+	b .LBB25_7
+.LBB25_6:
 	sub x8, x29, #16
 	sub x0, x29, #32
 	mov x1, x22
@@ -160,10 +160,10 @@ stub_linear_to_srgb_extended_slice:
 	subs x23, x23, #16
 	str q0, [x24]
 	mov x24, x8
-	b.ne .LBB17_4
-.LBB17_7:
-	cbnz x21, .LBB17_11
-.LBB17_8:
+	b.ne .LBB25_4
+.LBB25_7:
+	cbnz x21, .LBB25_9
+.LBB25_8:
 	.cfi_def_cfa wsp, 368
 	ldp x20, x19, [sp, #352]
 	ldr x28, [sp, #304]
@@ -182,12 +182,19 @@ stub_linear_to_srgb_extended_slice:
 	.cfi_restore w30
 	.cfi_restore w29
 	ret
-.LBB17_9:
+.LBB25_9:
 	.cfi_restore_state
-	.cfi_remember_state
+	and x8, x19, #0x1ffffffffffffffc
+	adrp x2, linear_srgb::kernels::float::linear_to_srgb_extended_tail::<magetypes::simd::generic::generated::f32x4_impl::f32x4<archmage::tokens::generated::arm::NeonToken>, 4, true>
+	add x2, x2, :lo12:linear_srgb::kernels::float::linear_to_srgb_extended_tail::<magetypes::simd::generic::generated::f32x4_impl::f32x4<archmage::tokens::generated::arm::NeonToken>, 4, true>
+	add x0, x20, x8, lsl #2
+	mov x1, x21
+	bl linear_srgb::kernels::finish_tail_cold::<archmage::tokens::generated::arm::NeonToken, 4>
+	b .LBB25_8
+.LBB25_10:
 	bl archmage::tokens::generated::arm::neon_detect
-	cbnz w0, .LBB17_2
-.LBB17_10:
+	cbnz w0, .LBB25_2
+.LBB25_11:
 	mov x0, x20
 	mov x1, x19
 	.cfi_def_cfa wsp, 368
@@ -207,13 +214,4 @@ stub_linear_to_srgb_extended_slice:
 	.cfi_restore w28
 	.cfi_restore w30
 	.cfi_restore w29
-	b linear_srgb::simd::linear_to_srgb_extended_slice_tier_scalar_t
-.LBB17_11:
-	.cfi_restore_state
-	and x8, x19, #0x1ffffffffffffffc
-	adrp x2, linear_srgb::kernels::float::x4::linear_to_srgb_extended_slice_cfg::slow::<archmage::tokens::generated::arm::NeonToken>
-	add x2, x2, :lo12:linear_srgb::kernels::float::x4::linear_to_srgb_extended_slice_cfg::slow::<archmage::tokens::generated::arm::NeonToken>
-	add x0, x20, x8, lsl #2
-	mov x1, x21
-	bl linear_srgb::kernels::finish_tail_cold::<archmage::tokens::generated::arm::NeonToken, 4>
-	b .LBB17_8
+	b linear_srgb::simd::run_mut_scalar::<linear_srgb::simd::linear_to_srgb_extended_slice::Op>

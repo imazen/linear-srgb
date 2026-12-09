@@ -1,4 +1,3 @@
-#![allow(deprecated)] // Benchmarks internal u16_lut generators directly.
 //! Measure u16 LUT initialization time breakdown.
 //!
 //! Run with: cargo run --example lut_init_time --release --all-features
@@ -51,20 +50,13 @@ fn main() {
         "encode: fill={fill2_us}µs  simd_l2s={simd_l2s_us}µs  quant={quant_us}µs  box={box2_us}µs"
     );
 
-    // Full generate functions
+    // First-call lazy OnceLock initialization via public default u16 entry point
     let t = Instant::now();
-    let d = linear_srgb::u16_lut::generate_decode_lut();
+    let d = linear_srgb::default::srgb_u16_to_linear(black_box(32768));
     let decode_us = t.elapsed().as_micros();
 
-    let t = Instant::now();
-    let e = linear_srgb::u16_lut::generate_encode_lut();
-    let encode_us = t.elapsed().as_micros();
-
     eprintln!("---");
-    eprintln!("generate_decode_lut: {decode_us}µs");
-    eprintln!("generate_encode_lut: {encode_us}µs");
-    eprintln!("total: {}µs", decode_us + encode_us);
+    eprintln!("first srgb_u16_to_linear: {decode_us}µs");
 
-    black_box(&d);
-    black_box(&e);
+    black_box(d);
 }

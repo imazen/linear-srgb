@@ -9,7 +9,7 @@ It is written in safe Rust and supports `no_std`.
 
 ```toml
 [dependencies]
-linear-srgb = "0.6.15"
+linear-srgb = "0.7"
 ```
 
 ```rust
@@ -31,19 +31,18 @@ pixels unchanged. Use an
 Enable `features = ["transfer"]` for BT.709, PQ, and HLG.
 `linear_srgb::precise::pq_to_linear_precise_slice(&mut samples)` decodes
 normalized PQ values to linear light, where 1.0 represents 10,000 nits. For
-integer PQ encoding, use `default::linear_to_pq_u16*` (fast SIMD slices and
-single-pass RGBA with `0/65,536` roundtrip) or `precise::linear_to_pq_{u8,u16}`
-(exact `f64` ST 2084 tie-breaking). The
+integer PQ encoding, use `default::linear_to_pq_{u8,u16}*` (fast SIMD slices
+and single-pass RGBA with `0/256` and `0/65,536` roundtrip) or
+`precise::linear_to_pq_{u8,u16}` (exact `f64` ST 2084 tie-breaking). The
 `precise-portable` feature requests the native fused rounding policy on WASM.
 
-Version 0.6.13 deprecates `tokens`, `tf`, and the legacy compatibility
-features ahead of removal in the next breaking release. CPU-feature callers
-can migrate x4 and x8 calls to `target_features`. The public `tokens::x16`
-API has no direct replacement. Dispatched slices still use AVX-512 on
-supported CPUs.
+For callers already inside a CPU-feature context, `target_features::{x4,x8}`
+provides token-free SIMD array and slice entry points. Dispatched slices in
+`default` automatically select AVX-512 (16-lane), AVX2+FMA (8-lane), NEON, or
+WASM SIMD128 (4-lane).
 
 The [changelog](https://github.com/imazen/linear-srgb/blob/main/CHANGELOG.md)
-lists replacements for deprecated lookup and transfer APIs.
+lists all 0.7 breaking changes and migration paths from 0.6.
 
 - [Default conversions](https://docs.rs/linear-srgb/latest/linear_srgb/default/)
 - [Higher-precision conversions](https://docs.rs/linear-srgb/latest/linear_srgb/precise/)

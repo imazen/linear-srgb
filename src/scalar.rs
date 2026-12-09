@@ -139,7 +139,7 @@ pub fn linear_to_srgb(linear: f32) -> f32 {
 ///
 /// **Clamps** inputs to \[0, 1\].
 #[inline]
-#[allow(dead_code)] // used by tests and alt::accuracy
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn srgb_to_linear_fast(gamma: f32) -> f32 {
     crate::rational_poly::srgb_to_linear_fast(gamma)
 }
@@ -157,7 +157,7 @@ pub fn srgb_to_linear_fast(gamma: f32) -> f32 {
 ///
 /// **Clamps** inputs to \[0, 1\].
 #[inline]
-#[allow(dead_code)] // used by tests and alt::accuracy
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn linear_to_srgb_fast(linear: f32) -> f32 {
     crate::rational_poly::linear_to_srgb_fast(linear)
 }
@@ -267,7 +267,8 @@ pub(crate) fn srgb_to_linear_extended_power(gamma: f32) -> f32 {
     let magnitude = gamma.abs();
     let base = (magnitude + SRGB_A_F32) / SRGB_A_PLUS_1_F32;
     let result = if magnitude <= DECODE_POWER_LIMIT {
-        Powf::<DECODE_POWER>::scalar_const_infallible(base)
+        Powf::<DECODE_POWER>::scalar_const_with_token(archmage::ScalarToken, base)
+            .expect("bounded decode power")
     } else {
         crate::tf::math::full_pow(base, GAMMA as f32)
     };
@@ -281,7 +282,8 @@ pub(crate) fn linear_to_srgb_extended_power<T: magetypes::scalar::F32ScalarBacke
 ) -> f32 {
     let magnitude = linear.abs();
     let power = if magnitude <= ENCODE_POWER_LIMIT {
-        Powf::<ENCODE_POWER>::scalar_const_infallible(magnitude)
+        Powf::<ENCODE_POWER>::scalar_const_with_token(archmage::ScalarToken, magnitude)
+            .expect("bounded encode power")
     } else {
         crate::tf::math::full_pow(magnitude, INV_GAMMA_F32)
     };
@@ -324,38 +326,10 @@ pub fn srgb_u16_to_linear(value: u16) -> f32 {
 /// Convert linear f32 to 16-bit sRGB via rational polynomial.
 ///
 /// Perfect roundtrip with any decode method (LUT, polynomial, or precise).
-/// ~89 Mops/s. For 10× faster encode with ±1 max roundtrip error, use
-/// [`linear_to_srgb_u16_fast`].
 #[inline]
 pub fn linear_to_srgb_u16(linear: f32) -> u16 {
     let srgb = crate::rational_poly::linear_to_srgb_fast(linear);
     (srgb * 65535.0 + 0.5).clamp(0.0, 65535.0) as u16
-}
-
-/// Convert linear f32 to 16-bit sRGB using a sqrt-indexed LUT (~10× faster).
-///
-/// The sqrt indexing concentrates table resolution where the sRGB curve is
-/// steepest (near black), giving max ±1 u16 roundtrip error with 94.2%
-/// exact. The LUT is lazily initialized on first call via `OnceLock`.
-///
-/// Use this in image pipelines where encode throughput matters more than
-/// bit-perfect roundtrip. Use [`linear_to_srgb_u16`] for lossless roundtrip.
-///
-/// Without `std`, falls back to the rational polynomial (same as
-/// [`linear_to_srgb_u16`]).
-#[inline]
-pub fn linear_to_srgb_u16_fast(linear: f32) -> u16 {
-    #[cfg(feature = "std")]
-    {
-        let idx =
-            (linear.clamp(0.0, 1.0).sqrt() * crate::u16_lut::ENCODE_SQRT_SCALE + 0.5) as usize;
-        crate::u16_lut::encode_lut()[idx.min(crate::u16_lut::ENCODE_LUT_N - 1)]
-    }
-    #[cfg(not(feature = "std"))]
-    {
-        let srgb = crate::rational_poly::linear_to_srgb_fast(linear);
-        (srgb * 65535.0 + 0.5).clamp(0.0, 65535.0) as u16
-    }
 }
 
 // ============================================================================
@@ -461,46 +435,9 @@ pub fn linear_to_gamma_f64(linear: f64, gamma: f64) -> f64 {
 // u8 LUT-based conversion (moved from simd.rs — pure table lookup, not SIMD)
 // ============================================================================
 
-/// Precomputed sRGB u8 → linear f32 lookup table.
-/// Uses C0-continuous (moxcms) constants for the compile-time Newton's method computation.
-static SRGB_U8_TO_LINEAR_LUT: [f32; 256] = {
-    // C0-continuous constants (must match the module-level constants)
-    const THRESHOLD: f64 = 12.92 * 0.003_041_282_560_127_521; // ≈ 0.03929
-    const A: f64 = 0.055_010_718_947_586_6;
-    const A_PLUS_1: f64 = 1.055_010_718_947_586_6;
-
-    let mut lut = [0.0f32; 256];
-    let mut i = 0;
-    while i < 256 {
-        let srgb = i as f64 / 255.0;
-        let linear = if srgb <= THRESHOLD {
-            srgb / 12.92
-        } else {
-            // pow(base, 2.4) via Newton's method since powf isn't const
-            let base = (srgb + A) / A_PLUS_1;
-            // Square-and-multiply for 2.4 = 2 + 0.4
-            let sq = base * base; // base^2
-            // base^0.4 = (base^2)^(1/5) via Newton: find x where x^5 = base^2
-            let target = sq;
-            let mut x = 0.5f64;
-            let mut iter = 0;
-            while iter < 100 {
-                let x4 = x * x * x * x;
-                let x5 = x4 * x;
-                x = x - (x5 - target) / (5.0 * x4);
-                iter += 1;
-            }
-            sq * x // base^2 * base^0.4 = base^2.4
-        };
-        lut[i] = linear as f32;
-        i += 1;
-    }
-    lut
-};
-
 #[inline]
 fn get_lut() -> &'static [f32; 256] {
-    &SRGB_U8_TO_LINEAR_LUT
+    crate::const_luts::linear_table_8()
 }
 
 /// Convert a single sRGB u8 value to linear f32 using LUT lookup.
@@ -619,7 +556,6 @@ mod tests {
     }
 
     #[test]
-    #[allow(deprecated)]
     fn test_u8_conversion() {
         assert_eq!(srgb_u8_to_linear(0), 0.0);
         assert_eq!(linear_to_srgb_u8(0.0), 0);
@@ -674,17 +610,6 @@ mod tests {
             );
         }
 
-        // Fast encode roundtrip: sqrt LUT, max ±1
-        for i in 0..=255u16 {
-            let val = i * 257;
-            let linear = srgb_u16_to_linear(val);
-            let back = linear_to_srgb_u16_fast(linear);
-            let diff = (val as i32 - back as i32).unsigned_abs();
-            assert!(
-                diff <= 1,
-                "u16 fast roundtrip failed for {val}: {val} -> {linear} -> {back} (diff {diff})",
-            );
-        }
         // High values should roundtrip exactly
         assert_eq!(linear_to_srgb_u16(srgb_u16_to_linear(65535)), 65535);
     }

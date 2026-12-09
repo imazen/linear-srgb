@@ -1,7 +1,6 @@
-//! PQ (SMPTE ST 2084) transfer function (scalar + generic SIMD).
+//! PQ (SMPTE ST 2084) transfer function (scalar + width-generic SIMD).
 
-use super::polynomial;
-use super::polynomial::{Mla, fast_sqrt_f32, mla_scalar};
+use super::polynomial::{self, SimdF32Mask, fast_sqrt_f32, mla_scalar};
 #[allow(unused_imports)]
 use num_traits::Float; // provides powf/sqrt via libm in no_std
 
@@ -13,10 +12,10 @@ use num_traits::Float; // provides powf/sqrt via libm in no_std
 /// toe and a two-segment rational approximation over the remainder of the range.
 #[inline]
 pub fn pq_to_linear(v: f32) -> f32 {
-    archmage::attuned!(pq_to_linear_scalar(v))
+    archmage::attuned!(pq_to_linear_scalar(v), [_v3, _neon, _wasm128, _scalar])
 }
 
-#[archmage::attune(_*_t, define(f32x4))]
+#[archmage::attune(make(_v3_t, _neon_t, _wasm128_t, _scalar_t))]
 fn pq_to_linear_scalar(token: Token, v: f32) -> f32 {
     pq_to_linear_with_token(token, v)
 }
@@ -41,10 +40,10 @@ pub(crate) fn pq_to_linear_with_token<T: magetypes::scalar::F32ScalarBackend>(
 /// values below 1e-7 and a rational approximation above that threshold.
 #[inline]
 pub fn linear_to_pq(v: f32) -> f32 {
-    archmage::attuned!(linear_to_pq_scalar(v))
+    archmage::attuned!(linear_to_pq_scalar(v), [_v3, _neon, _wasm128, _scalar])
 }
 
-#[archmage::attune(_*_t, define(f32x4))]
+#[archmage::attune(make(_v3_t, _neon_t, _wasm128_t, _scalar_t))]
 fn linear_to_pq_scalar(token: Token, v: f32) -> f32 {
     linear_to_pq_with_token(token, v)
 }
@@ -224,7 +223,7 @@ pub(crate) fn linear_alpha_u16_with_token<T: magetypes::scalar::F32ScalarBackend
     mla_scalar(token, clamped, 65535.0, 0.5) as u16
 }
 
-#[archmage::attune(_*_t)]
+#[archmage::attune(make(_v3_t, _neon_t, _wasm128_t, _scalar_t))]
 fn linear_to_pq_u16_scalar(token: Token, v: f32) -> u16 {
     linear_to_pq_u16_with_token(token, v)
 }
@@ -264,7 +263,10 @@ pub(crate) fn linear_to_pq_u16_rgba_scalar_slice(input: &[f32], output: &mut [u1
 /// Matches the corresponding lane of [`crate::default::linear_to_pq_u16_slice`].
 #[inline]
 pub fn linear_to_pq_u16(linear: f32) -> u16 {
-    archmage::attuned!(linear_to_pq_u16_scalar(linear))
+    archmage::attuned!(
+        linear_to_pq_u16_scalar(linear),
+        [_v3, _neon, _wasm128, _scalar]
+    )
 }
 
 /// Convert normalized ST 2084 signals to linear light normalized to 10,000 nits.
@@ -335,7 +337,9 @@ pub(crate) const PQ_INV_P_SMALL: [f32; 5] = [
 pub(crate) const PQ_INV_Q_SMALL: [f32; 5] =
     [3.371868e1, 1.477719e3, 1.608477e4, -4.389884e4, -2.072546e5];
 
-use magetypes::simd::{backends::*, generic::*};
+// =============================================================================
+// Width-generic SIMD (x4 / x8 / x16, const-generic RAILS)
+// =============================================================================
 
 #[cold]
 #[inline(never)]
@@ -359,6 +363,157 @@ fn linear_to_pq_fallback<const N: usize>(source: [f32; N], mut result: [f32; N])
     result
 }
 
+#[inline(always)]
+fn pq_to_linear_poly<V: SimdF32Mask<N>, const N: usize>(t: V::Token, v: V) -> (V, V) {
+    let floor = V::splat(t, EOTF_POLY_FLOOR);
+    let one = V::splat(t, 1.0);
+    // Keep the small fit above its pole even on lanes replaced below.
+    let a = v.clamp_non_nan_bounds(floor, one);
+    let x = a.mla(a, a);
+    let small = a.simd_lt(V::splat(t, 0.25));
+    let p = polynomial::eval_blended_poly(t, x, small, PQ_EOTF_P_SMALL, PQ_EOTF_P_LARGE);
+    let q = polynomial::eval_blended_poly(t, x, small, PQ_EOTF_Q_SMALL, PQ_EOTF_Q_LARGE);
+    let zero = V::zero(t);
+    let positive = v.simd_gt(zero);
+    let result = V::blend(v.simd_ge(one), one, (p / q) & positive);
+    let fallback = (positive & v.simd_lt(floor)) | v.simd_ne(v);
+    (fallback, result)
+}
+
+#[inline(always)]
+pub(crate) fn pq_to_linear_vec_cfg<V: SimdF32Mask<N>, const N: usize, const RAILS: bool>(
+    t: V::Token,
+    v: V,
+) -> V {
+    if !RAILS {
+        let x = v.mla(v, v);
+        let small = v.simd_lt(V::splat(t, 0.25));
+        let p = polynomial::eval_blended_poly(t, x, small, PQ_EOTF_P_SMALL, PQ_EOTF_P_LARGE);
+        let q = polynomial::eval_blended_poly(t, x, small, PQ_EOTF_Q_SMALL, PQ_EOTF_Q_LARGE);
+        return p / q;
+    }
+    let (fallback, result) = pq_to_linear_poly(t, v);
+    if fallback.any_true() {
+        V::from_array(t, pq_to_linear_fallback(v.to_array(), result.to_array()))
+    } else {
+        result
+    }
+}
+
+#[cfg(any(
+    all(target_arch = "x86_64", target_feature = "sse2"),
+    target_arch = "aarch64",
+    target_arch = "wasm32"
+))]
+#[inline(always)]
+pub(crate) fn pq_to_linear_vec<V: SimdF32Mask<N>, const N: usize>(t: V::Token, v: V) -> V {
+    pq_to_linear_vec_cfg::<V, N, true>(t, v)
+}
+
+fn pq_decode_tail<V: SimdF32Mask<N>, const N: usize, const RAILS: bool>(
+    t: V::Token,
+    chunk: [f32; N],
+) -> [f32; N] {
+    pq_to_linear_vec_cfg::<V, N, RAILS>(t, V::from_array(t, chunk)).to_array()
+}
+
+#[inline(always)]
+pub(crate) fn pq_to_linear_slice_cfg<V: SimdF32Mask<N>, const N: usize, const RAILS: bool>(
+    t: V::Token,
+    values: &mut [f32],
+) {
+    crate::kernels::map_slice_inline!(
+        values,
+        N,
+        t,
+        |chunk| pq_to_linear_vec_cfg::<V, N, RAILS>(t, V::from_array(t, chunk)).to_array(),
+        pq_decode_tail::<V, N, RAILS>
+    );
+}
+
+#[inline(always)]
+pub(crate) fn pq_to_linear_slice<V: SimdF32Mask<N>, const N: usize>(
+    t: V::Token,
+    values: &mut [f32],
+) {
+    pq_to_linear_slice_cfg::<V, N, true>(t, values);
+}
+
+#[inline(always)]
+fn linear_to_pq_poly<V: SimdF32Mask<N>, const N: usize>(t: V::Token, v: V) -> (V, V) {
+    let floor = V::splat(t, OETF_POLY_FLOOR);
+    let one = V::splat(t, 1.0);
+    let a = v.clamp_non_nan_bounds(floor, one);
+    let a4 = a.fast_sqrt().fast_sqrt();
+    let small = a4.simd_lt(V::splat(t, 0.1));
+    let p = polynomial::eval_blended_poly(t, a4, small, PQ_INV_P_SMALL, PQ_INV_P_LARGE);
+    let q = polynomial::eval_blended_poly(t, a4, small, PQ_INV_Q_SMALL, PQ_INV_Q_LARGE);
+    let zero = V::zero(t);
+    let positive = v.simd_gt(zero);
+    let result = V::blend(v.simd_ge(one), one, (p / q) & positive);
+    let fallback = (positive & v.simd_lt(floor)) | v.simd_ne(v);
+    (fallback, result)
+}
+
+#[inline(always)]
+pub(crate) fn linear_to_pq_vec_cfg<V: SimdF32Mask<N>, const N: usize, const RAILS: bool>(
+    t: V::Token,
+    v: V,
+) -> V {
+    if !RAILS {
+        let a4 = v.fast_sqrt().fast_sqrt();
+        let small = a4.simd_lt(V::splat(t, 0.1));
+        let p = polynomial::eval_blended_poly(t, a4, small, PQ_INV_P_SMALL, PQ_INV_P_LARGE);
+        let q = polynomial::eval_blended_poly(t, a4, small, PQ_INV_Q_SMALL, PQ_INV_Q_LARGE);
+        return p / q;
+    }
+    let (fallback, result) = linear_to_pq_poly(t, v);
+    if fallback.any_true() {
+        V::from_array(t, linear_to_pq_fallback(v.to_array(), result.to_array()))
+    } else {
+        result
+    }
+}
+
+#[cfg(any(
+    all(target_arch = "x86_64", target_feature = "sse2"),
+    target_arch = "aarch64",
+    target_arch = "wasm32"
+))]
+#[inline(always)]
+pub(crate) fn linear_to_pq_vec<V: SimdF32Mask<N>, const N: usize>(t: V::Token, v: V) -> V {
+    linear_to_pq_vec_cfg::<V, N, true>(t, v)
+}
+
+fn pq_encode_tail<V: SimdF32Mask<N>, const N: usize, const RAILS: bool>(
+    t: V::Token,
+    chunk: [f32; N],
+) -> [f32; N] {
+    linear_to_pq_vec_cfg::<V, N, RAILS>(t, V::from_array(t, chunk)).to_array()
+}
+
+#[inline(always)]
+pub(crate) fn linear_to_pq_slice_cfg<V: SimdF32Mask<N>, const N: usize, const RAILS: bool>(
+    t: V::Token,
+    values: &mut [f32],
+) {
+    crate::kernels::map_slice_inline!(
+        values,
+        N,
+        t,
+        |chunk| linear_to_pq_vec_cfg::<V, N, RAILS>(t, V::from_array(t, chunk)).to_array(),
+        pq_encode_tail::<V, N, RAILS>
+    );
+}
+
+#[inline(always)]
+pub(crate) fn linear_to_pq_slice<V: SimdF32Mask<N>, const N: usize>(
+    t: V::Token,
+    values: &mut [f32],
+) {
+    linear_to_pq_slice_cfg::<V, N, true>(t, values);
+}
+
 #[cfg(any(
     all(target_arch = "x86_64", target_feature = "sse2"),
     target_arch = "aarch64",
@@ -375,324 +530,68 @@ fn linear_to_pq_int_fallback<const N: usize>(source: [f32; N], mut result: [f32;
     result
 }
 
-macro_rules! pq_for {
-    (
-        $decode_poly:ident,
-        $decode_cfg:ident,
-        $decode:ident,
-        $decode_slice_cfg:ident,
-        $decode_slice:ident,
-        $encode_poly:ident,
-        $encode_cfg:ident,
-        $encode:ident,
-        $encode_slice_cfg:ident,
-        $encode_slice:ident,
-        $float:ident,
-        $backend:ident,
-        $blend_poly:ident,
-        $width:literal
-    ) => {
-        #[inline(always)]
-        fn $decode_poly<T: $backend>(t: T, v: $float<T>) -> ($float<T>, $float<T>) {
-            let floor = $float::splat_t(t, EOTF_POLY_FLOOR);
-            let one = $float::splat_t(t, 1.0);
-            // Keep the small fit above its pole even on lanes replaced below.
-            let a = polynomial::clamp_non_nan_bounds!($float, v, floor, one);
-            let x = a.mla(a, a);
-            let small = a.simd_lt($float::splat_t(t, 0.25));
-            let p = polynomial::$blend_poly(t, x, small, PQ_EOTF_P_SMALL, PQ_EOTF_P_LARGE);
-            let q = polynomial::$blend_poly(t, x, small, PQ_EOTF_Q_SMALL, PQ_EOTF_Q_LARGE);
-            let zero = $float::zero_t(t);
-            let positive = v.simd_gt(zero);
-            let result = $float::blend(v.simd_ge(one), one, (p / q) & positive);
-            let fallback = (positive & v.simd_lt(floor)) | v.simd_ne(v);
-            (fallback, result)
-        }
-
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn $decode_cfg<T: $backend, const RAILS: bool>(t: T, v: $float<T>) -> $float<T> {
-            if !RAILS {
-                let x = v.mla(v, v);
-                let small = v.simd_lt($float::splat_t(t, 0.25));
-                let p = polynomial::$blend_poly(t, x, small, PQ_EOTF_P_SMALL, PQ_EOTF_P_LARGE);
-                let q = polynomial::$blend_poly(t, x, small, PQ_EOTF_Q_SMALL, PQ_EOTF_Q_LARGE);
-                return p / q;
-            }
-            let (fallback, result) = $decode_poly(t, v);
-            if fallback.bitcast_to_i32().any_true() {
-                $float::from_array_t(t, pq_to_linear_fallback(v.to_array(), result.to_array()))
-            } else {
-                result
-            }
-        }
-
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn $decode<T: $backend>(t: T, v: $float<T>) -> $float<T> {
-            $decode_cfg::<T, true>(t, v)
-        }
-
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn $decode_slice_cfg<T: $backend, const RAILS: bool>(t: T, values: &mut [f32]) {
-            if !RAILS {
-                fn tail<T: $backend>(t: T, chunk: [f32; $width]) -> [f32; $width] {
-                    $decode_cfg::<T, false>(t, $float::from_array_t(t, chunk)).to_array()
-                }
-                crate::kernels::map_slice_inline!(
-                    values,
-                    $width,
-                    t,
-                    |chunk| $decode_cfg::<T, false>(t, $float::from_array_t(t, chunk)).to_array(),
-                    tail::<T>
-                );
-                return;
-            }
-            // The block kernel reuses its polynomial result when patching
-            // exceptional lanes with the reference formula.
-            fn slow<T: $backend>(t: T, chunk: [f32; $width]) -> [f32; $width] {
-                $decode(t, $float::from_array_t(t, chunk)).to_array()
-            }
-            crate::kernels::map_slice_inline!(
-                values,
-                $width,
-                t,
-                |chunk| $decode(t, $float::from_array_t(t, chunk)).to_array(),
-                slow::<T>
-            );
-        }
-
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn $decode_slice<T: $backend>(t: T, values: &mut [f32]) {
-            $decode_slice_cfg::<T, true>(t, values);
-        }
-
-        #[inline(always)]
-        fn $encode_poly<T: $backend>(t: T, v: $float<T>) -> ($float<T>, $float<T>) {
-            let floor = $float::splat_t(t, OETF_POLY_FLOOR);
-            let one = $float::splat_t(t, 1.0);
-            let a = polynomial::clamp_non_nan_bounds!($float, v, floor, one);
-            let a4 = a.fast_sqrt().fast_sqrt();
-            let small = a4.simd_lt($float::splat_t(t, 0.1));
-            let p = polynomial::$blend_poly(t, a4, small, PQ_INV_P_SMALL, PQ_INV_P_LARGE);
-            let q = polynomial::$blend_poly(t, a4, small, PQ_INV_Q_SMALL, PQ_INV_Q_LARGE);
-            let zero = $float::zero_t(t);
-            let positive = v.simd_gt(zero);
-            let result = $float::blend(v.simd_ge(one), one, (p / q) & positive);
-            let fallback = (positive & v.simd_lt(floor)) | v.simd_ne(v);
-            (fallback, result)
-        }
-
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn $encode_cfg<T: $backend, const RAILS: bool>(t: T, v: $float<T>) -> $float<T> {
-            if !RAILS {
-                let a4 = v.fast_sqrt().fast_sqrt();
-                let small = a4.simd_lt($float::splat_t(t, 0.1));
-                let p = polynomial::$blend_poly(t, a4, small, PQ_INV_P_SMALL, PQ_INV_P_LARGE);
-                let q = polynomial::$blend_poly(t, a4, small, PQ_INV_Q_SMALL, PQ_INV_Q_LARGE);
-                return p / q;
-            }
-            let (fallback, result) = $encode_poly(t, v);
-            if fallback.bitcast_to_i32().any_true() {
-                $float::from_array_t(t, linear_to_pq_fallback(v.to_array(), result.to_array()))
-            } else {
-                result
-            }
-        }
-
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn $encode<T: $backend>(t: T, v: $float<T>) -> $float<T> {
-            $encode_cfg::<T, true>(t, v)
-        }
-
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn $encode_slice_cfg<T: $backend, const RAILS: bool>(t: T, values: &mut [f32]) {
-            if !RAILS {
-                fn tail<T: $backend>(t: T, chunk: [f32; $width]) -> [f32; $width] {
-                    $encode_cfg::<T, false>(t, $float::from_array_t(t, chunk)).to_array()
-                }
-                crate::kernels::map_slice_inline!(
-                    values,
-                    $width,
-                    t,
-                    |chunk| $encode_cfg::<T, false>(t, $float::from_array_t(t, chunk)).to_array(),
-                    tail::<T>
-                );
-                return;
-            }
-            fn slow<T: $backend>(t: T, chunk: [f32; $width]) -> [f32; $width] {
-                $encode(t, $float::from_array_t(t, chunk)).to_array()
-            }
-            crate::kernels::map_slice_inline!(
-                values,
-                $width,
-                t,
-                |chunk| $encode(t, $float::from_array_t(t, chunk)).to_array(),
-                slow::<T>
-            );
-        }
-
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn $encode_slice<T: $backend>(t: T, values: &mut [f32]) {
-            $encode_slice_cfg::<T, true>(t, values);
-        }
-    };
+#[cfg(any(
+    all(target_arch = "x86_64", target_feature = "sse2"),
+    target_arch = "aarch64",
+    target_arch = "wasm32"
+))]
+#[inline(always)]
+fn linear_to_pq_clamped<V: SimdF32Mask<N>, const N: usize, const RGBA: bool>(
+    t: V::Token,
+    v: V,
+) -> V {
+    let floor = V::splat(t, OETF_POLY_FLOOR);
+    let one = V::splat(t, 1.0);
+    let a = v.clamp_non_nan_bounds(floor, one);
+    let a4 = a.fast_sqrt().fast_sqrt();
+    let small = a4.simd_lt(V::splat(t, 0.1));
+    let p = polynomial::eval_blended_poly(t, a4, small, PQ_INV_P_SMALL, PQ_INV_P_LARGE);
+    let q = polynomial::eval_blended_poly(t, a4, small, PQ_INV_Q_SMALL, PQ_INV_Q_LARGE);
+    let zero = V::zero(t);
+    let positive = v.simd_gt(zero);
+    let clamped = (p / q).min_fast(one) & positive;
+    let mut result = V::blend(v.simd_ge(one), one, clamped);
+    let mut dark_toe = positive & v.simd_lt(floor);
+    if RGBA {
+        dark_toe = dark_toe.with_rgba_alpha(zero);
+    }
+    if dark_toe.any_true() {
+        result = V::from_array(
+            t,
+            linear_to_pq_int_fallback(v.to_array(), result.to_array()),
+        );
+    }
+    if RGBA {
+        let alpha = v.clamp_zero_one(one);
+        result = result.with_rgba_alpha(alpha);
+    }
+    result
 }
-
-pq_for!(
-    pq_to_linear_poly_x4,
-    pq_to_linear_x4_cfg,
-    pq_to_linear_x4,
-    pq_to_linear_slice_x4_cfg,
-    pq_to_linear_slice_x4,
-    linear_to_pq_poly_x4,
-    linear_to_pq_x4_cfg,
-    linear_to_pq_x4,
-    linear_to_pq_slice_x4_cfg,
-    linear_to_pq_slice_x4,
-    f32x4,
-    F32x4Convert,
-    eval_blended_poly_x4,
-    4
-);
-pq_for!(
-    pq_to_linear_poly_x8,
-    pq_to_linear_x8_cfg,
-    pq_to_linear_x8,
-    pq_to_linear_slice_x8_cfg,
-    pq_to_linear_slice_x8,
-    linear_to_pq_poly_x8,
-    linear_to_pq_x8_cfg,
-    linear_to_pq_x8,
-    linear_to_pq_slice_x8_cfg,
-    linear_to_pq_slice_x8,
-    f32x8,
-    F32x8Convert,
-    eval_blended_poly_x8,
-    8
-);
-pq_for!(
-    pq_to_linear_poly_x16,
-    pq_to_linear_x16_cfg,
-    pq_to_linear_x16,
-    pq_to_linear_slice_x16_cfg,
-    pq_to_linear_slice_x16,
-    linear_to_pq_poly_x16,
-    linear_to_pq_x16_cfg,
-    linear_to_pq_x16,
-    linear_to_pq_slice_x16_cfg,
-    linear_to_pq_slice_x16,
-    f32x16,
-    F32x16Convert,
-    eval_blended_poly_x16,
-    16
-);
 
 #[cfg(any(
     all(target_arch = "x86_64", target_feature = "sse2"),
     target_arch = "aarch64",
     target_arch = "wasm32"
 ))]
-macro_rules! pq_u16_for {
-    (
-        $encode_clamped:ident,
-        $encode_u16_slice:ident,
-        $float:ident,
-        $backend:ident,
-        $blend_poly:ident,
-        $width:literal
-    ) => {
-        #[inline(always)]
-        fn $encode_clamped<T: $backend, const RGBA: bool>(t: T, v: $float<T>) -> $float<T> {
-            let floor = $float::splat_t(t, OETF_POLY_FLOOR);
-            let one = $float::splat_t(t, 1.0);
-            let a = polynomial::clamp_non_nan_bounds!($float, v, floor, one);
-            let a4 = a.fast_sqrt().fast_sqrt();
-            let small = a4.simd_lt($float::splat_t(t, 0.1));
-            let p = polynomial::$blend_poly(t, a4, small, PQ_INV_P_SMALL, PQ_INV_P_LARGE);
-            let q = polynomial::$blend_poly(t, a4, small, PQ_INV_Q_SMALL, PQ_INV_Q_LARGE);
-            let zero = $float::zero_t(t);
-            let positive = v.simd_gt(zero);
-            let clamped = (p / q).min_fast(one) & positive;
-            let mut result = $float::blend(v.simd_ge(one), one, clamped);
-            let mut dark_toe = positive & v.simd_lt(floor);
-            if RGBA {
-                dark_toe = dark_toe.with_rgba_alpha(zero);
-            }
-            if dark_toe.bitcast_to_i32().any_true() {
-                result = $float::from_array_t(
-                    t,
-                    linear_to_pq_int_fallback(v.to_array(), result.to_array()),
-                );
-            }
-            if RGBA {
-                let alpha = polynomial::clamp_zero_one!(v, zero, one);
-                result = result.with_rgba_alpha(alpha);
-            }
-            result
+#[inline(always)]
+pub(crate) fn linear_to_pq_u16_chunks<V: SimdF32Mask<N>, const N: usize, const RGBA: bool>(
+    t: V::Token,
+    input: &[f32],
+    output: &mut [u16],
+) {
+    let (in_chunks, in_rem) = input.as_chunks::<N>();
+    let (out_chunks, out_rem) = output.as_chunks_mut::<N>();
+    let scale = V::splat(t, 65535.0);
+    let bias = V::splat(t, 0.5);
+    for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
+        let pq = linear_to_pq_clamped::<V, N, RGBA>(t, V::from_array(t, *inp));
+        *out = pq.mla(scale, bias).to_u16_trunc();
+    }
+    if !in_rem.is_empty() {
+        if RGBA {
+            linear_to_pq_u16_rgba_scalar_slice(in_rem, out_rem);
+        } else {
+            linear_to_pq_u16_scalar_slice(in_rem, out_rem);
         }
-
-        #[inline(always)]
-        pub(crate) fn $encode_u16_slice<T: $backend, const RGBA: bool>(
-            t: T,
-            input: &[f32],
-            output: &mut [u16],
-        ) {
-            const TRUNC: u32 = magetypes::numerics::IntConvert::new()
-                .trunc()
-                .in_range()
-                .bits();
-            let (in_chunks, in_rem) = input.as_chunks::<$width>();
-            let (out_chunks, out_rem) = output.as_chunks_mut::<$width>();
-            let scale = $float::splat_t(t, 65535.0);
-            let bias = $float::splat_t(t, 0.5);
-            for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-                let pq = $encode_clamped::<T, RGBA>(t, $float::from_array_t(t, *inp));
-                *out = pq.mla(scale, bias).to_u16_with::<TRUNC>();
-            }
-            if !in_rem.is_empty() {
-                if RGBA {
-                    linear_to_pq_u16_rgba_scalar_slice(in_rem, out_rem);
-                } else {
-                    linear_to_pq_u16_scalar_slice(in_rem, out_rem);
-                }
-            }
-        }
-    };
+    }
 }
-
-#[cfg(any(target_arch = "aarch64", target_arch = "wasm32"))]
-pq_u16_for!(
-    linear_to_pq_clamped_x4,
-    linear_to_pq_u16_slice_x4,
-    f32x4,
-    F32x4Convert,
-    eval_blended_poly_x4,
-    4
-);
-
-#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
-pq_u16_for!(
-    linear_to_pq_clamped_x8,
-    linear_to_pq_u16_slice_x8,
-    f32x8,
-    F32x8Convert,
-    eval_blended_poly_x8,
-    8
-);
-
-#[cfg(all(target_arch = "x86_64", target_feature = "sse2", feature = "avx512"))]
-pq_u16_for!(
-    linear_to_pq_clamped_x16,
-    linear_to_pq_u16_slice_x16,
-    f32x16,
-    F32x16Convert,
-    eval_blended_poly_x16,
-    16
-);

@@ -27,8 +27,8 @@ macro_rules! fixtures {
                 include_str!(concat!("../fixtures/", $profile, "/u8_decode.txt")),
             ),
             (
-                "tokens.txt",
-                include_str!(concat!("../fixtures/", $profile, "/tokens.txt")),
+                "target_features.txt",
+                include_str!(concat!("../fixtures/", $profile, "/target_features.txt")),
             ),
         ]
     };
@@ -44,15 +44,6 @@ fn numerical_outputs_match_main() {
         profile => panic!("missing committed golden profile {profile}"),
     };
     let actual = goldens::capture();
-    #[cfg(all(target_arch = "x86_64", feature = "v4"))]
-    let expected = {
-        let mut expected = expected.to_vec();
-        expected.push((
-            "tokens-v4.txt",
-            include_str!("../fixtures/x86_64/tokens-v4.txt"),
-        ));
-        expected
-    };
     assert_eq!(expected.len(), actual.len(), "golden group set changed");
     let mut errors = Vec::new();
     for (name, expected) in expected {

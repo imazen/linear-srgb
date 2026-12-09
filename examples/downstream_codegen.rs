@@ -126,12 +126,6 @@ pub fn ds_linear_to_srgb_u16_slice(src: &[f32], dst: &mut [u16]) {
     default::linear_to_srgb_u16_slice(src, dst);
 }
 
-#[inline(never)]
-#[unsafe(no_mangle)]
-pub fn ds_linear_to_srgb_u16_slice_fast(src: &[f32], dst: &mut [u16]) {
-    default::linear_to_srgb_u16_slice_fast(src, dst);
-}
-
 // ============================================================================
 // 3. Custom gamma slices (runtime gamma + constant 2.2)
 // ============================================================================
@@ -207,51 +201,51 @@ pub fn ds_linear_to_hlg_slice(buf: &mut [f32]) {
 #[cfg(target_arch = "x86_64")]
 mod arr_impl {
     use archmage::{SimdToken, X64V3Token, arcane};
-    use linear_srgb::tokens::x8;
+    use linear_srgb::target_features::x8;
 
     #[arcane]
-    fn i_s2l(t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
-        x8::srgb_to_linear_v3(t, v)
+    fn i_s2l(_t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
+        x8::srgb_to_linear_v3(v)
     }
     #[arcane]
-    fn i_l2s(t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
-        x8::linear_to_srgb_v3(t, v)
+    fn i_l2s(_t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
+        x8::linear_to_srgb_v3(v)
     }
     #[arcane]
-    fn i_u16_s2l(t: X64V3Token, v: [u16; 8]) -> [f32; 8] {
-        x8::srgb_u16_to_linear_v3(t, v)
+    fn i_u16_s2l(_t: X64V3Token, v: [u16; 8]) -> [f32; 8] {
+        x8::srgb_u16_to_linear_v3(v)
     }
     #[arcane]
-    fn i_l2s_u16(t: X64V3Token, v: [f32; 8]) -> [u16; 8] {
-        x8::linear_to_srgb_u16_v3(t, v)
+    fn i_l2s_u16(_t: X64V3Token, v: [f32; 8]) -> [u16; 8] {
+        x8::linear_to_srgb_u16_v3(v)
     }
     #[arcane]
-    fn i_g2l(t: X64V3Token, v: [f32; 8], g: f32) -> [f32; 8] {
-        x8::gamma_to_linear_v3(t, v, g)
+    fn i_g2l(_t: X64V3Token, v: [f32; 8], g: f32) -> [f32; 8] {
+        x8::gamma_to_linear_v3(v, g)
     }
     #[arcane]
-    fn i_bt_d(t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
-        x8::bt709_to_linear_v3(t, v)
+    fn i_bt_d(_t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
+        x8::bt709_to_linear_v3(v)
     }
     #[arcane]
-    fn i_bt_e(t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
-        x8::linear_to_bt709_v3(t, v)
+    fn i_bt_e(_t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
+        x8::linear_to_bt709_v3(v)
     }
     #[arcane]
-    fn i_pq_d(t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
-        x8::pq_to_linear_v3(t, v)
+    fn i_pq_d(_t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
+        x8::pq_to_linear_v3(v)
     }
     #[arcane]
-    fn i_pq_e(t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
-        x8::linear_to_pq_v3(t, v)
+    fn i_pq_e(_t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
+        x8::linear_to_pq_v3(v)
     }
     #[arcane]
-    fn i_hlg_d(t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
-        x8::hlg_to_linear_v3(t, v)
+    fn i_hlg_d(_t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
+        x8::hlg_to_linear_v3(v)
     }
     #[arcane]
-    fn i_hlg_e(t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
-        x8::linear_to_hlg_v3(t, v)
+    fn i_hlg_e(_t: X64V3Token, v: [f32; 8]) -> [f32; 8] {
+        x8::linear_to_hlg_v3(v)
     }
 
     #[inline(never)]
@@ -314,43 +308,43 @@ mod arr_impl {
 #[cfg(target_arch = "aarch64")]
 mod arr_impl {
     use archmage::{NeonToken, SimdToken, arcane};
-    use linear_srgb::tokens::x4;
+    use linear_srgb::target_features::x4;
 
     #[arcane]
-    fn i_s2l(t: NeonToken, v: [f32; 4]) -> [f32; 4] {
-        x4::srgb_to_linear_neon(t, v)
+    fn i_s2l(_t: NeonToken, v: [f32; 4]) -> [f32; 4] {
+        x4::srgb_to_linear_neon(v)
     }
     #[arcane]
-    fn i_l2s(t: NeonToken, v: [f32; 4]) -> [f32; 4] {
-        x4::linear_to_srgb_neon(t, v)
+    fn i_l2s(_t: NeonToken, v: [f32; 4]) -> [f32; 4] {
+        x4::linear_to_srgb_neon(v)
     }
     #[arcane]
-    fn i_g2l(t: NeonToken, v: [f32; 4], g: f32) -> [f32; 4] {
-        x4::gamma_to_linear_neon(t, v, g)
+    fn i_g2l(_t: NeonToken, v: [f32; 4], g: f32) -> [f32; 4] {
+        x4::gamma_to_linear_neon(v, g)
     }
     #[arcane]
-    fn i_bt_d(t: NeonToken, v: [f32; 4]) -> [f32; 4] {
-        x4::bt709_to_linear_neon(t, v)
+    fn i_bt_d(_t: NeonToken, v: [f32; 4]) -> [f32; 4] {
+        x4::bt709_to_linear_neon(v)
     }
     #[arcane]
-    fn i_bt_e(t: NeonToken, v: [f32; 4]) -> [f32; 4] {
-        x4::linear_to_bt709_neon(t, v)
+    fn i_bt_e(_t: NeonToken, v: [f32; 4]) -> [f32; 4] {
+        x4::linear_to_bt709_neon(v)
     }
     #[arcane]
-    fn i_pq_d(t: NeonToken, v: [f32; 4]) -> [f32; 4] {
-        x4::pq_to_linear_neon(t, v)
+    fn i_pq_d(_t: NeonToken, v: [f32; 4]) -> [f32; 4] {
+        x4::pq_to_linear_neon(v)
     }
     #[arcane]
-    fn i_pq_e(t: NeonToken, v: [f32; 4]) -> [f32; 4] {
-        x4::linear_to_pq_neon(t, v)
+    fn i_pq_e(_t: NeonToken, v: [f32; 4]) -> [f32; 4] {
+        x4::linear_to_pq_neon(v)
     }
     #[arcane]
-    fn i_hlg_d(t: NeonToken, v: [f32; 4]) -> [f32; 4] {
-        x4::hlg_to_linear_neon(t, v)
+    fn i_hlg_d(_t: NeonToken, v: [f32; 4]) -> [f32; 4] {
+        x4::hlg_to_linear_neon(v)
     }
     #[arcane]
-    fn i_hlg_e(t: NeonToken, v: [f32; 4]) -> [f32; 4] {
-        x4::linear_to_hlg_neon(t, v)
+    fn i_hlg_e(_t: NeonToken, v: [f32; 4]) -> [f32; 4] {
+        x4::linear_to_hlg_neon(v)
     }
 
     #[inline(never)]
@@ -403,43 +397,43 @@ mod arr_impl {
 #[cfg(target_arch = "wasm32")]
 mod arr_impl {
     use archmage::{SimdToken, Wasm128Token, arcane};
-    use linear_srgb::tokens::x4;
+    use linear_srgb::target_features::x4;
 
     #[arcane]
-    fn i_s2l(t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
-        x4::srgb_to_linear_wasm128(t, v)
+    fn i_s2l(_t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
+        x4::srgb_to_linear_wasm128(v)
     }
     #[arcane]
-    fn i_l2s(t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
-        x4::linear_to_srgb_wasm128(t, v)
+    fn i_l2s(_t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
+        x4::linear_to_srgb_wasm128(v)
     }
     #[arcane]
-    fn i_g2l(t: Wasm128Token, v: [f32; 4], g: f32) -> [f32; 4] {
-        x4::gamma_to_linear_wasm128(t, v, g)
+    fn i_g2l(_t: Wasm128Token, v: [f32; 4], g: f32) -> [f32; 4] {
+        x4::gamma_to_linear_wasm128(v, g)
     }
     #[arcane]
-    fn i_bt_d(t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
-        x4::bt709_to_linear_wasm128(t, v)
+    fn i_bt_d(_t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
+        x4::bt709_to_linear_wasm128(v)
     }
     #[arcane]
-    fn i_bt_e(t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
-        x4::linear_to_bt709_wasm128(t, v)
+    fn i_bt_e(_t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
+        x4::linear_to_bt709_wasm128(v)
     }
     #[arcane]
-    fn i_pq_d(t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
-        x4::pq_to_linear_wasm128(t, v)
+    fn i_pq_d(_t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
+        x4::pq_to_linear_wasm128(v)
     }
     #[arcane]
-    fn i_pq_e(t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
-        x4::linear_to_pq_wasm128(t, v)
+    fn i_pq_e(_t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
+        x4::linear_to_pq_wasm128(v)
     }
     #[arcane]
-    fn i_hlg_d(t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
-        x4::hlg_to_linear_wasm128(t, v)
+    fn i_hlg_d(_t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
+        x4::hlg_to_linear_wasm128(v)
     }
     #[arcane]
-    fn i_hlg_e(t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
-        x4::linear_to_hlg_wasm128(t, v)
+    fn i_hlg_e(_t: Wasm128Token, v: [f32; 4]) -> [f32; 4] {
+        x4::linear_to_hlg_wasm128(v)
     }
 
     #[inline(never)]
@@ -968,7 +962,6 @@ fn main() {
     ds_srgb_u16_to_linear_slice(black_box(&u16b), black_box(&mut f));
     ds_srgb_u16_to_linear_rgba_slice(black_box(&u16b), black_box(&mut f));
     ds_linear_to_srgb_u16_slice(black_box(&f), black_box(&mut u16b));
-    ds_linear_to_srgb_u16_slice_fast(black_box(&f), black_box(&mut u16b));
     ds_gamma_to_linear_slice(black_box(&mut f), black_box(2.2));
     ds_linear_to_gamma_slice(black_box(&mut f), black_box(2.2));
     ds_gamma22_to_linear_slice(black_box(&mut f));

@@ -9,7 +9,7 @@ from check_target_features_api import ROOT, TARGETS, check_surface, read_surface
 
 class TargetSurfaceGuard(unittest.TestCase):
     def test_complete_inventory_for_every_target(self):
-        for target, count in zip(TARGETS, [64, 28, 28], strict=True):
+        for target, count in zip(TARGETS, [56, 24, 24], strict=True):
             with self.subTest(target=target):
                 items = read_surface(ROOT / "docs/public-api" / target, target)
                 self.assertEqual(check_surface(items, target), count)

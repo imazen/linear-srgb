@@ -41,9 +41,8 @@
 //! # Names and requirements
 //!
 //! Width modules describe array size, not CPU detection: `x4` and `x8`.
-//! `x8` is available on x86-64, matching its deprecated token API. Suffixes
-//! specify the required feature context. `x4` on x86 still requires V3,
-//! despite operating on four values.
+//! `x8` is available on x86-64. Suffixes specify the required feature context.
+//! `x4` on x86 still requires V3, despite operating on four values.
 //!
 //! | Suffix | Required `target_feature(enable = "…")` |
 //! | --- | --- |
@@ -52,44 +51,23 @@
 //! | `_wasm128` | `simd128` (WebAssembly) |
 //! | `_scalar` | None |
 //!
-//! The deprecated `tokens::x4` and `tokens::x8` functions forward here and retain the same
-//! conversion, clamping, rounding and slice-length contracts. Transfer curves other than
-//! the base sRGB/gamma operations require Cargo feature `transfer`. They do not
-//! inspect the CPU or select a fallback. The internal SIMD dependencies may
-//! change independently of the caller's copies; only the feature requirements
-//! and ordinary Rust input/output types cross this boundary.
+//! Transfer curves other than the base sRGB/gamma operations require Cargo
+//! feature `transfer`. These entry points do not inspect the CPU or select a
+//! fallback. The internal SIMD dependencies may change independently of the
+//! caller's copies; only the feature requirements and ordinary Rust
+//! input/output types cross this boundary.
+//!
+//! For dispatched 16-wide AVX-512 and cross-tier slice conversions, use
+//! [`crate::default`].
 
-// Canonical feature entry points call private numerical kernels.
-
-//! # Replacement scope
-//!
-//! Each public function replaces the same function in `tokens::x4` or
-//! `tokens::x8`, omitting its token argument. Additional widths, tiers and
-//! scalar fallbacks used by internal dispatch are crate-private.
-//! `tokens::x16` is deprecated without a direct replacement. Ordinary callers
-//! can use [`crate::default`] for dispatched slice conversions.
-//!
-//! The internal sixteen-value entry points are not a public API:
-//!
-//! ```compile_fail,E0603
-//! use linear_srgb::target_features::x16;
-//! ```
-//!
-//! Internal fallbacks also stay outside the public replacement surface:
-//!
-//! ```compile_fail,E0603
-//! let _ = linear_srgb::target_features::x4::srgb_to_linear_scalar([0.5; 4]);
-//! ```
-
-macro_rules! entry {
-    ($width:ident, scalar, $token:path; $($item:tt)*) => {
-        entry!(@body $width, $token; #[inline] $($item)*);
-    };
-    ($width:ident, $tier:ident, $token:path; $($item:tt)*) => {
-        entry!(@body $width, $token; #[archmage::attune($tier)] $($item)*);
-    };
-    (@body $width:ident, $token:path; $(#[$meta:meta])* fn $name:ident($($arg:ident: $ty:ty),*) $(-> $out:ty)?) => {
-        #[doc = concat!("CPU-feature entry point corresponding to [`crate::tokens::", stringify!($width), "::", stringify!($name), "`] without its token argument. See [calling context](crate::target_features#calling-context) for required CPU features.")]
+macro_rules! tf_entry {
+    (
+        $(#[$cfg:meta])*
+        $width:ident, $tier:ident, $token:path;
+        fn $name:ident($($arg:ident: $ty:ty),*) $(-> $out:ty)? => |$tok:ident| $body:expr
+    ) => {
+        $(#[$cfg])*
+        #[doc = concat!("CPU-feature entry point for `", stringify!($width), "::", stringify!($name), "`. See [calling context](crate::target_features#calling-context) for required CPU features.")]
         ///
         /// # Safety
         ///
@@ -97,11 +75,11 @@ macro_rules! entry {
         /// enabling all required CPU features (see the module's feature table).
         /// Use a matching feature function; ordinary callers should use
         /// [`crate::default`]. No token argument or `unsafe` block is needed
-        /// inside that matching context. WASM validates SIMD at module load;
-        /// scalar variants have no CPU requirements.
-        $(#[$meta])*
+        /// inside that matching context. WASM validates SIMD at module load.
+        #[archmage::attune($tier)]
         pub fn $name($($arg: $ty),*) $(-> $out)? {
-            crate::kernels::$width::$name(<$token>::from_context(), $($arg),*)
+            let $tok = <$token>::from_context();
+            $body
         }
     };
 }
@@ -128,14 +106,7 @@ pub mod x4;
 /// ```
 #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 pub mod x8;
-#[cfg(not(all(target_arch = "x86_64", target_feature = "sse2")))]
-pub(crate) mod x8;
 
-/// Internal wide dispatch and compatibility entry points.
-pub(crate) mod x16;
-
-#[cfg(test)]
-mod compatibility_tests;
 #[cfg(test)]
 mod dispatch_tests;
 #[cfg(test)]

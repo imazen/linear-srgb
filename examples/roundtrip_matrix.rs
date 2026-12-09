@@ -27,10 +27,6 @@ fn main() {
             Box::new(linear_srgb::default::linear_to_srgb_u16),
         ),
         (
-            "sqrt LUT encode",
-            Box::new(linear_srgb::default::linear_to_srgb_u16_fast),
-        ),
-        (
             "precise encode",
             Box::new(|l| {
                 (linear_srgb::precise::linear_to_srgb(l) * 65535.0 + 0.5).clamp(0.0, 65535.0) as u16

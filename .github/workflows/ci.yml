@@ -65,7 +65,7 @@ jobs:
           - "std,transfer"             # transfer without avx512
           - "std,iec"                  # IEC legacy constants
           - "std,avx512,transfer"      # all runtime features
-          - "std,avx512,transfer,alt,iec"  # everything
+          - "std,avx512,transfer,iec,precise-portable"  # everything
 
     steps:
       - uses: actions/checkout@v7

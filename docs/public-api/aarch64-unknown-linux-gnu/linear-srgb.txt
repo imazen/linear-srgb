@@ -6,56 +6,47 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: linear-srgb.txt 84 lines (supported surface) | linear-srgb.features.txt 29 added (features: alt,avx512,iec,precise-portable,std,transfer,unsafe_simd) | linear-srgb.internal.txt 40 lines (57 hidden + 0 excluded-feature)
-# arch-unique surface: aarch64 28
+# files: linear-srgb.txt 55 lines (supported surface) | linear-srgb.features.txt 29 added (features: avx512,iec,precise-portable,std,transfer) | linear-srgb.internal.txt 0 lines (0 hidden + 0 excluded-feature)
+# arch-unique surface: aarch64 13
 
 ## summary
 #
-#   pub modules                                 7
-#   pub types (struct/enum/trait/alias)        11
-#   pub consts/statics                          3
-#   free functions                             49
-#   inherent methods                           16
-#   trait roster entries (type × trait)         3
-#   auto-trait-complete types                   3
+#   pub modules                                 5
+#   pub types (struct/enum/trait/alias)         2
+#   pub consts/statics                          1
+#   free functions                             40
+#   inherent methods                            6
+#   trait roster entries (type × trait)         2
+#   auto-trait-complete types                   2
 #
 # per-module pub lines:
-#   (root)                           10
-#   default                          38
-#   lut                              28
+#   (root)                            6
+#   default                          32
+#   lut                               8
 #   precise                           8
-#   tf                                2
 
-## items (80 lines)
+## items (52 lines)
 
 pub mod linear_srgb
 pub mod default
-pub fn lut::SrgbConverter::batch_linear_to_srgb(&self, &[f32], &mut [u8])
-pub fn lut::SrgbConverter::batch_srgb_to_linear(&self, &[u8], &mut [f32])
-pub fn lut::SrgbConverter::linear_to_srgb(&self, f32) -> f32
-pub fn lut::SrgbConverter::linear_to_srgb_u8(&self, f32) -> u8
-pub const fn lut::SrgbConverter::new() -> Self [also: (root)]
-pub fn lut::SrgbConverter::srgb_u8_to_linear(&self, u8) -> f32
 pub fn default::gamma_to_linear(f32, f32) -> f32
-pub fn default::gamma_to_linear_premultiply_rgba_slice(&mut [f32], f32)
 pub fn default::gamma_to_linear_rgba_slice(&mut [f32], f32)
 pub fn default::gamma_to_linear_slice(&mut [f32], f32)
 pub fn default::linear_to_gamma(f32, f32) -> f32
 pub fn default::linear_to_gamma_rgba_slice(&mut [f32], f32)
 pub fn default::linear_to_gamma_slice(&mut [f32], f32)
+pub fn default::linear_to_srgb(f32) -> f32 [also: precise]
 pub fn default::linear_to_srgb_extended_rgba_slice(&mut [f32])
 pub fn default::linear_to_srgb_extended_slice(&mut [f32])
 pub fn default::linear_to_srgb_rgba_slice(&mut [f32])
 pub fn default::linear_to_srgb_slice(&mut [f32])
 pub fn default::linear_to_srgb_u16(f32) -> u16
-pub fn default::linear_to_srgb_u16_fast(f32) -> u16
 pub fn default::linear_to_srgb_u16_rgba_slice(&[f32], &mut [u16])
-pub fn default::linear_to_srgb_u16_rgba_slice_fast(&[f32], &mut [u16])
 pub fn default::linear_to_srgb_u16_slice(&[f32], &mut [u16])
-pub fn default::linear_to_srgb_u16_slice_fast(&[f32], &mut [u16])
 pub fn default::linear_to_srgb_u8(f32) -> u8
 pub fn default::linear_to_srgb_u8_rgba_slice(&[f32], &mut [u8])
 pub fn default::linear_to_srgb_u8_slice(&[f32], &mut [u8])
+pub fn default::srgb_to_linear(f32) -> f32 [also: precise]
 pub fn default::srgb_to_linear_extended_rgba_slice(&mut [f32])
 pub fn default::srgb_to_linear_extended_slice(&mut [f32])
 pub fn default::srgb_to_linear_premultiply_rgba_slice(&mut [f32])
@@ -68,7 +59,6 @@ pub fn default::srgb_u8_to_linear(u8) -> f32
 pub fn default::srgb_u8_to_linear_premultiply_rgba_slice(&[u8], &mut [f32])
 pub fn default::srgb_u8_to_linear_rgba_slice(&[u8], &mut [f32])
 pub fn default::srgb_u8_to_linear_slice(&[u8], &mut [f32])
-pub fn default::unpremultiply_linear_to_gamma_rgba_slice(&mut [f32], f32)
 pub fn default::unpremultiply_linear_to_srgb_rgba_slice(&mut [f32])
 pub fn default::unpremultiply_linear_to_srgb_u8_rgba_slice(&[f32], &mut [u8])
 pub mod lut
@@ -80,21 +70,6 @@ pub struct lut::LinearizationTable<const N: usize>
 pub fn lut::LinearizationTable<N>::as_slice(&self) -> &[f32]
 pub fn lut::LinearizationTable<N>::lookup(&self, usize) -> f32
 pub fn lut::LinearizationTable<N>::new() -> Self
-pub struct lut::SrgbConverter [also: default]
-pub fn lut::SrgbConverter::batch_linear_to_srgb(&self, &[f32], &mut [u8])
-pub fn lut::SrgbConverter::batch_srgb_to_linear(&self, &[u8], &mut [f32])
-pub fn lut::SrgbConverter::linear_to_srgb(&self, f32) -> f32
-pub fn lut::SrgbConverter::linear_to_srgb_u8(&self, f32) -> u8
-pub fn lut::SrgbConverter::srgb_u8_to_linear(&self, u8) -> f32
-pub fn lut::lut_interp_linear_float(f32, &[f32]) -> f32
-pub fn lut::lut_interp_linear_u16(u16, &[u16]) -> u16
-pub type lut::EncodeTable12 = lut::EncodingTable<4096>
-pub type lut::EncodeTable16 = lut::EncodingTable<65536>
-pub type lut::EncodeTable8 = lut::EncodingTable<256>
-pub type lut::LinearTable10 = lut::LinearizationTable<1024>
-pub type lut::LinearTable12 = lut::LinearizationTable<4096>
-pub type lut::LinearTable16 = lut::LinearizationTable<65536>
-pub type lut::LinearTable8 = lut::LinearizationTable<256>
 pub mod precise
 pub fn precise::gamma_to_linear_f64(f64, f64) -> f64
 pub fn precise::linear_to_gamma_f64(f64, f64) -> f64
@@ -103,22 +78,17 @@ pub fn precise::linear_to_srgb_f64(f64) -> f64
 pub fn precise::srgb_to_linear_extended(f32) -> f32
 pub fn precise::srgb_to_linear_f64(f64) -> f64
 pub mod target_features
-pub mod tf
-pub fn tf::linear_to_srgb(f32) -> f32 [also: default, precise]
-pub fn tf::srgb_to_linear(f32) -> f32 [also: default, precise]
-pub mod tokens
 pub const UNPREMUL_ALPHA_THRESHOLD: f32
 
-## trait impls (3 types)
+## trait impls (2 types)
 
 lut::EncodingTable<N>: Default
 lut::LinearizationTable<N>: Default
-lut::SrgbConverter: Default
 
 ## auto traits
 
-3 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
-## arch shapes (28 shapes: 28 on every recorded arch, 0 arch-unique)
+2 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+## arch shapes (13 shapes: 13 on every recorded arch, 0 arch-unique)
 
 [aarch64] pub fn target_features::<lanes>::gamma_to_linear_<tier>([f32; 4], f32) -> [f32; 4]
 [aarch64] pub fn target_features::<lanes>::gamma_to_linear_slice_<tier>(&mut [f32], f32)
@@ -132,24 +102,9 @@ lut::SrgbConverter: Default
 [aarch64] pub fn target_features::<lanes>::srgb_to_linear_extended_<tier>([f32; 4]) -> [f32; 4]
 [aarch64] pub fn target_features::<lanes>::srgb_to_linear_extended_scalar([f32; 4]) -> [f32; 4]
 [aarch64] pub fn target_features::<lanes>::srgb_to_linear_slice_<tier>(&mut [f32])
-[aarch64] pub fn tokens::<lanes>::gamma_to_linear_<tier>(archmage::tokens::generated::<arch>::<ArchToken>, [f32; 4], f32) -> [f32; 4]
-[aarch64] pub fn tokens::<lanes>::gamma_to_linear_slice_<tier>(archmage::tokens::generated::<arch>::<ArchToken>, &mut [f32], f32)
-[aarch64] pub fn tokens::<lanes>::linear_to_gamma_<tier>(archmage::tokens::generated::<arch>::<ArchToken>, [f32; 4], f32) -> [f32; 4]
-[aarch64] pub fn tokens::<lanes>::linear_to_gamma_slice_<tier>(archmage::tokens::generated::<arch>::<ArchToken>, &mut [f32], f32)
-[aarch64] pub fn tokens::<lanes>::linear_to_srgb_<tier>(archmage::tokens::generated::<arch>::<ArchToken>, [f32; 4]) -> [f32; 4]
-[aarch64] pub fn tokens::<lanes>::linear_to_srgb_extended_<tier>(archmage::tokens::generated::<arch>::<ArchToken>, [f32; 4]) -> [f32; 4]
-[aarch64] pub fn tokens::<lanes>::linear_to_srgb_extended_scalar(archmage::tokens::ScalarToken, [f32; 4]) -> [f32; 4]
-[aarch64] pub fn tokens::<lanes>::linear_to_srgb_slice_<tier>(archmage::tokens::generated::<arch>::<ArchToken>, &mut [f32])
-[aarch64] pub fn tokens::<lanes>::srgb_to_linear_<tier>(archmage::tokens::generated::<arch>::<ArchToken>, [f32; 4]) -> [f32; 4]
-[aarch64] pub fn tokens::<lanes>::srgb_to_linear_extended_<tier>(archmage::tokens::generated::<arch>::<ArchToken>, [f32; 4]) -> [f32; 4]
-[aarch64] pub fn tokens::<lanes>::srgb_to_linear_extended_scalar(archmage::tokens::ScalarToken, [f32; 4]) -> [f32; 4]
-[aarch64] pub fn tokens::<lanes>::srgb_to_linear_slice_<tier>(archmage::tokens::generated::<arch>::<ArchToken>, &mut [f32])
 [aarch64] pub mod target_features::<lanes>
-[aarch64] pub mod tokens::<lanes>
-[aarch64] pub use tokens::<ArchToken>
-[aarch64] pub use tokens::<lanes>::<ArchToken>
 
-## arch surface: aarch64 (28 lines)
+## arch surface: aarch64 (13 lines)
 
 pub fn target_features::x4::gamma_to_linear_neon([f32; 4], f32) -> [f32; 4]
 pub fn target_features::x4::gamma_to_linear_slice_neon(&mut [f32], f32)
@@ -163,19 +118,4 @@ pub fn target_features::x4::srgb_to_linear_extended_neon([f32; 4]) -> [f32; 4]
 pub fn target_features::x4::srgb_to_linear_extended_scalar([f32; 4]) -> [f32; 4]
 pub fn target_features::x4::srgb_to_linear_neon([f32; 4]) -> [f32; 4]
 pub fn target_features::x4::srgb_to_linear_slice_neon(&mut [f32])
-pub fn tokens::x4::gamma_to_linear_neon(archmage::tokens::generated::arm::NeonToken, [f32; 4], f32) -> [f32; 4]
-pub fn tokens::x4::gamma_to_linear_slice_neon(archmage::tokens::generated::arm::NeonToken, &mut [f32], f32)
-pub fn tokens::x4::linear_to_gamma_neon(archmage::tokens::generated::arm::NeonToken, [f32; 4], f32) -> [f32; 4]
-pub fn tokens::x4::linear_to_gamma_slice_neon(archmage::tokens::generated::arm::NeonToken, &mut [f32], f32)
-pub fn tokens::x4::linear_to_srgb_extended_neon(archmage::tokens::generated::arm::NeonToken, [f32; 4]) -> [f32; 4]
-pub fn tokens::x4::linear_to_srgb_extended_scalar(archmage::tokens::ScalarToken, [f32; 4]) -> [f32; 4]
-pub fn tokens::x4::linear_to_srgb_neon(archmage::tokens::generated::arm::NeonToken, [f32; 4]) -> [f32; 4]
-pub fn tokens::x4::linear_to_srgb_slice_neon(archmage::tokens::generated::arm::NeonToken, &mut [f32])
-pub fn tokens::x4::srgb_to_linear_extended_neon(archmage::tokens::generated::arm::NeonToken, [f32; 4]) -> [f32; 4]
-pub fn tokens::x4::srgb_to_linear_extended_scalar(archmage::tokens::ScalarToken, [f32; 4]) -> [f32; 4]
-pub fn tokens::x4::srgb_to_linear_neon(archmage::tokens::generated::arm::NeonToken, [f32; 4]) -> [f32; 4]
-pub fn tokens::x4::srgb_to_linear_slice_neon(archmage::tokens::generated::arm::NeonToken, &mut [f32])
 pub mod target_features::x4
-pub mod tokens::x4
-pub use tokens::NeonToken
-pub use tokens::x4::NeonToken
