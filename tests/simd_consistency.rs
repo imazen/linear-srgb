@@ -9,9 +9,8 @@ use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
 
 use linear_srgb::default::{
     linear_to_srgb_slice, linear_to_srgb_u8_rgba_slice, linear_to_srgb_u8_slice,
-    linear_to_srgb_u16_rgba_slice, linear_to_srgb_u16_rgba_slice_fast, linear_to_srgb_u16_slice,
-    srgb_to_linear_slice, srgb_u8_to_linear_slice, srgb_u16_to_linear_slice,
-    unpremultiply_linear_to_srgb_u8_rgba_slice,
+    linear_to_srgb_u16_rgba_slice, linear_to_srgb_u16_slice, srgb_to_linear_slice,
+    srgb_u8_to_linear_slice, srgb_u16_to_linear_slice, unpremultiply_linear_to_srgb_u8_rgba_slice,
 };
 
 /// Hash a byte slice deterministically (FNV-1a).
@@ -242,67 +241,6 @@ fn unpremultiply_linear_to_srgb_u8_all_tiers_match() {
             assert_eq!(
                 h, ref_h,
                 "unpremultiply_linear_to_srgb_u8 output differs under '{}'",
-                perm.label,
-            );
-        } else {
-            reference_hash = Some(h);
-        }
-    });
-}
-
-#[test]
-#[allow(deprecated)]
-fn linear_to_srgb_u16_fast_all_tiers_match() {
-    use linear_srgb::default::linear_to_srgb_u16_slice_fast;
-
-    // Sqrt-indexed LUT gives bit-identical output across tiers (same formula,
-    // same LUT; the SIMD sqrt/truncate round deterministically to the same
-    // integer index).
-    let input = generate_f32_input(4096);
-    let mut reference_hash = None;
-
-    let _ = for_each_token_permutation(CompileTimePolicy::Warn, |perm| {
-        let mut output = vec![0u16; input.len()];
-        linear_to_srgb_u16_slice_fast(&input, &mut output);
-        let h = hash_bytes(bytemuck::cast_slice(&output));
-
-        if let Some(ref_h) = reference_hash {
-            assert_eq!(
-                h, ref_h,
-                "linear_to_srgb_u16_slice_fast output differs under '{}'",
-                perm.label,
-            );
-        } else {
-            reference_hash = Some(h);
-        }
-    });
-}
-
-#[test]
-fn linear_to_srgb_u16_rgba_fast_all_tiers_match() {
-    let input: Vec<f32> = (0..4096)
-        .map(|i| {
-            let t = (i / 4) as f32 / 1024.0;
-            match i % 4 {
-                0 => t,
-                1 => (t * 0.7).min(1.0),
-                2 => (1.0 - t).max(0.0),
-                3 => ((i / 4) as f32 / 1023.0).clamp(0.0, 1.0),
-                _ => unreachable!(),
-            }
-        })
-        .collect();
-    let mut reference_hash = None;
-
-    let _ = for_each_token_permutation(CompileTimePolicy::Warn, |perm| {
-        let mut output = vec![0u16; input.len()];
-        linear_to_srgb_u16_rgba_slice_fast(&input, &mut output);
-        let h = hash_bytes(bytemuck::cast_slice(&output));
-
-        if let Some(ref_h) = reference_hash {
-            assert_eq!(
-                h, ref_h,
-                "linear_to_srgb_u16_rgba_slice_fast output differs under '{}'",
                 perm.label,
             );
         } else {

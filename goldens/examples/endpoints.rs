@@ -7,8 +7,8 @@ use archmage::{SimdToken, X64V3Token};
 
 #[cfg(target_arch = "x86_64")]
 #[archmage::arcane]
-fn probe(token: X64V3Token) {
-    use linear_srgb::tokens::{x4, x8};
+fn probe(_token: X64V3Token) {
+    use linear_srgb::target_features::{x4, x8};
     for input in [
         0.0f32,
         f32::from_bits(1.0f32.to_bits() - 1),
@@ -17,10 +17,10 @@ fn probe(token: X64V3Token) {
         4.0,
         f32::INFINITY,
     ] {
-        let d4 = x4::srgb_to_linear_v3(token, [input; 4])[0];
-        let e4 = x4::linear_to_srgb_v3(token, [input; 4])[0];
-        let d8 = x8::srgb_to_linear_v3(token, [input; 8])[0];
-        let e8 = x8::linear_to_srgb_v3(token, [input; 8])[0];
+        let d4 = x4::srgb_to_linear_v3([input; 4])[0];
+        let e4 = x4::linear_to_srgb_v3([input; 4])[0];
+        let d8 = x8::srgb_to_linear_v3([input; 8])[0];
+        let e8 = x8::linear_to_srgb_v3([input; 8])[0];
         println!(
             "input={:08x} x4_decode={:08x} x8_decode={:08x} x4_encode={:08x} x8_encode={:08x}",
             input.to_bits(),

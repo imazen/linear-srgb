@@ -44,7 +44,7 @@ verify-target-features:
     python3 scripts/check_target_feature_ownership.py
     cargo fmt --check
     cargo clippy --all-targets --features transfer,iec,precise-portable -- -D warnings
-    cargo clippy --all-targets --all-features -- -D warnings -A deprecated
+    cargo clippy --all-targets --all-features -- -D warnings
     cargo test --all-features --release
     cargo test --doc --all-features
     cargo test --no-default-features --features std,transfer --test target_features
@@ -62,11 +62,7 @@ check-target-features-surface:
 
 # Require both x86 SIMD tiers to execute, rather than accept unavailable hardware.
 verify-target-features-native-v4:
-    LINEAR_SRGB_REQUIRE_TIERS=X64V3Token,X64V4Token cargo test --all-features --lib target_features::compatibility_tests
-
-# Regenerate private internal dispatch helpers; public replacements stay explicit.
-generate-portable-target-features:
-    python3 scripts/generate_portable_target_features.py
+    LINEAR_SRGB_REQUIRE_TIERS=X64V3Token,X64V4Token cargo test --all-features --release --test tier_parity
 
 # Caller-owned runtime dispatch with token-free x8/x16 library boundaries.
 verify-wide-dispatch:

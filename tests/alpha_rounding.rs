@@ -33,19 +33,14 @@ fn rgba_alpha_quantization_rounds_the_input_to_nearest() {
                 }
             }
         } else {
-            for f in [
-                d::linear_to_srgb_u16_rgba_slice,
-                d::linear_to_srgb_u16_rgba_slice_fast,
-            ] {
-                let mut output = vec![0; input.len()];
-                f(&input, &mut output);
-                for (&a, p) in alpha.iter().zip(output.as_chunks::<4>().0) {
-                    assert_eq!(
-                        p[3],
-                        (f64::from(a).clamp(0.0, 1.0) * scale + 0.5) as u16,
-                        "alpha={a}"
-                    );
-                }
+            let mut output = vec![0; input.len()];
+            d::linear_to_srgb_u16_rgba_slice(&input, &mut output);
+            for (&a, p) in alpha.iter().zip(output.as_chunks::<4>().0) {
+                assert_eq!(
+                    p[3],
+                    (f64::from(a).clamp(0.0, 1.0) * scale + 0.5) as u16,
+                    "alpha={a}"
+                );
             }
         }
     }

@@ -384,7 +384,6 @@ fn pq_batches_handle_dark_toes_and_nan_at_every_position() {
 
 #[cfg(feature = "transfer")]
 #[test]
-#[allow(deprecated)]
 fn pq_oetf_uses_the_small_fit_within_one_code() {
     let floor = 1e-7_f32;
     let inputs = [
@@ -397,13 +396,7 @@ fn pq_oetf_uses_the_small_fit_within_one_code() {
         1e-4,
     ];
     let mut reference = inputs;
-    linear_srgb::default::linear_to_pq_precise_slice(&mut reference);
-    let mut reference_precise = inputs;
-    linear_srgb::precise::linear_to_pq_precise_slice(&mut reference_precise);
-    assert_eq!(
-        reference.map(f32::to_bits),
-        reference_precise.map(f32::to_bits)
-    );
+    linear_srgb::precise::linear_to_pq_precise_slice(&mut reference);
     let mut actual = inputs.repeat(5);
     linear_to_pq_slice(&mut actual);
     let code = |x: f32| (f64::from(x) * 65535.0 + 0.5) as i32;
