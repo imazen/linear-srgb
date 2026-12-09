@@ -1,17 +1,16 @@
-#![allow(dead_code)]
 #![allow(clippy::excessive_precision)]
-//! Transfer function implementations for sRGB, BT.709, PQ, and HLG.
+//! Internal transfer function implementations for BT.709, PQ, HLG, and shared
+//! polynomial/power helpers.
 //!
-//! This module provides scalar functions for all four transfer curves.
-//! SIMD implementations are private. Feature-context callers use the x4/x8
-//! array/slice replacements in [`crate::target_features`].
+//! Public scalar and slice entry points are re-exported under
+//! [`crate::default`] (and f64-intermediate PQ reference slices under
+//! [`crate::precise`]); feature-context array/slice callers use
+//! [`crate::target_features`].
 //!
 //! # Scalar functions
 //!
 //! | Function | Transfer | Method |
 //! |---|---|---|
-//! | `srgb_to_linear` | sRGB | rational polynomial |
-//! | `linear_to_srgb` | sRGB | rational polynomial |
 //! | `bt709_to_linear` | BT.709 | Magemath power profile |
 //! | `linear_to_bt709` | BT.709 | Magemath power profile |
 //! | `pq_to_linear` | PQ ST 2084 | rational polynomial |
@@ -23,19 +22,15 @@
 //!
 //! | TF | Max error vs f64 | Within u8? | Within u16? |
 //! |---|---|---|---|
-//! | sRGB | ~5e-7 | Yes | Yes |
 //! | BT.709 forward | ~3e-7 | Yes | Yes |
 //! | BT.709 inverse | ~3e-5 (fast_powf) | Yes | Yes (1 LSB = 1.5e-5) |
 //! | PQ forward | ~7e-7 | Yes | Yes |
 //! | PQ inverse | ~3e-6 | Yes | Yes |
 //! | HLG | ~5e-6 | Yes | Yes |
 
-#[allow(unused_imports)]
-use num_traits::Float; // provides powf/sqrt via libm in no_std
-
-// Submodules with implementations. sRGB + polynomial are always compiled
-// (the extended-range sRGB slice path in simd.rs is NOT gated on `transfer`
-// and depends on these); bt709/pq/hlg are opt-in via the `transfer` feature.
+// Submodules with implementations. `math` and `polynomial` are always compiled
+// (clamped/extended sRGB and custom gamma depend on them); `bt709`/`pq`/`hlg`
+// are opt-in via the `transfer` feature.
 #[cfg(feature = "transfer")]
 pub(crate) mod bt709;
 #[cfg(feature = "transfer")]
@@ -44,138 +39,18 @@ pub(crate) mod math;
 pub(crate) mod polynomial;
 #[cfg(feature = "transfer")]
 pub(crate) mod pq;
-pub(crate) mod srgb;
-
-// SIMD rites for TFs are now in `crate::tokens::{x4, x8, x16}` (behind `transfer` feature).
-
-// =============================================================================
-// Scalar re-exports
-// =============================================================================
-
-/// sRGB EOTF: encoded → linear. Rational polynomial, max error ~5e-7.
-///
-/// Uses rational polynomial fitted to C0-continuous sRGB — no `powf()` calls.
-/// Equivalent to `crate::rational_poly::srgb_to_linear_fast`.
-#[deprecated(
-    since = "0.6.13",
-    note = "use linear_srgb::default::srgb_to_linear instead; linear_srgb::tf will be removed in 0.7.0"
-)]
-#[inline(always)]
-pub fn srgb_to_linear(v: f32) -> f32 {
-    crate::rational_poly::srgb_to_linear_fast(v)
-}
-
-/// sRGB inverse EOTF: linear → encoded. Rational polynomial, max error ~5e-7.
-///
-/// Uses sqrt + libjxl rational polynomial — no `powf()` calls.
-/// Equivalent to `crate::rational_poly::linear_to_srgb_fast`.
-#[deprecated(
-    since = "0.6.13",
-    note = "use linear_srgb::default::linear_to_srgb instead; linear_srgb::tf will be removed in 0.7.0"
-)]
-#[inline(always)]
-pub fn linear_to_srgb(v: f32) -> f32 {
-    crate::rational_poly::linear_to_srgb_fast(v)
-}
-
-/// BT.709 EOTF: encoded → linear. Deprecated compatibility alias for [`crate::default::bt709_to_linear`].
-#[cfg(feature = "transfer")]
-#[deprecated(
-    since = "0.6.13",
-    note = "use linear_srgb::default::bt709_to_linear instead; linear_srgb::tf will be removed in 0.7.0"
-)]
-#[inline(always)]
-pub fn bt709_to_linear(v: f32) -> f32 {
-    bt709::bt709_to_linear(v)
-}
-
-/// BT.709 inverse EOTF: linear → encoded. Deprecated compatibility alias for [`crate::default::linear_to_bt709`].
-#[cfg(feature = "transfer")]
-#[deprecated(
-    since = "0.6.13",
-    note = "use linear_srgb::default::linear_to_bt709 instead; linear_srgb::tf will be removed in 0.7.0"
-)]
-#[inline(always)]
-pub fn linear_to_bt709(v: f32) -> f32 {
-    bt709::linear_to_bt709(v)
-}
-
-/// HLG inverse OETF: signal → scene linear. Deprecated compatibility alias for [`crate::default::hlg_to_linear`].
-#[cfg(feature = "transfer")]
-#[deprecated(
-    since = "0.6.13",
-    note = "use linear_srgb::default::hlg_to_linear instead; linear_srgb::tf will be removed in 0.7.0"
-)]
-#[inline(always)]
-pub fn hlg_to_linear(v: f32) -> f32 {
-    hlg::hlg_to_linear(v)
-}
-
-/// HLG OETF: scene linear → signal. Deprecated compatibility alias for [`crate::default::linear_to_hlg`].
-#[cfg(feature = "transfer")]
-#[deprecated(
-    since = "0.6.13",
-    note = "use linear_srgb::default::linear_to_hlg instead; linear_srgb::tf will be removed in 0.7.0"
-)]
-#[inline(always)]
-pub fn linear_to_hlg(v: f32) -> f32 {
-    hlg::linear_to_hlg(v)
-}
-
-/// PQ EOTF for normalized signal values. Deprecated compatibility alias for [`crate::default::pq_to_linear`].
-#[cfg(feature = "transfer")]
-#[deprecated(
-    since = "0.6.13",
-    note = "use linear_srgb::default::pq_to_linear instead; linear_srgb::tf will be removed in 0.7.0"
-)]
-#[inline(always)]
-pub fn pq_to_linear(v: f32) -> f32 {
-    pq::pq_to_linear(v)
-}
-
-/// PQ inverse EOTF for normalized linear light. Deprecated compatibility alias for [`crate::default::linear_to_pq`].
-#[cfg(feature = "transfer")]
-#[deprecated(
-    since = "0.6.13",
-    note = "use linear_srgb::default::linear_to_pq instead; linear_srgb::tf will be removed in 0.7.0"
-)]
-#[inline(always)]
-pub fn linear_to_pq(v: f32) -> f32 {
-    pq::linear_to_pq(v)
-}
-
-/// Convert normalized ST 2084 signals to linear light using f64 intermediates.
-/// Deprecated compatibility alias for [`crate::precise::pq_to_linear_precise_slice`].
-#[cfg(feature = "transfer")]
-#[deprecated(
-    since = "0.6.13",
-    note = "use linear_srgb::precise::pq_to_linear_precise_slice or linear_srgb::default::pq_to_linear_precise_slice instead; linear_srgb::tf will be removed in 0.7.0"
-)]
-#[inline]
-pub fn pq_to_linear_precise_slice(values: &mut [f32]) {
-    pq::pq_to_linear_precise_slice(values);
-}
-
-/// Convert normalized linear light to ST 2084 signals using f64 intermediates.
-/// Deprecated compatibility alias for [`crate::precise::linear_to_pq_precise_slice`].
-#[cfg(feature = "transfer")]
-#[deprecated(
-    since = "0.6.13",
-    note = "use linear_srgb::precise::linear_to_pq_precise_slice or linear_srgb::default::linear_to_pq_precise_slice instead; linear_srgb::tf will be removed in 0.7.0"
-)]
-#[inline]
-pub fn linear_to_pq_precise_slice(values: &mut [f32]) {
-    pq::linear_to_pq_precise_slice(values);
-}
 
 // =============================================================================
 // Tests
 // =============================================================================
 
 #[cfg(all(test, feature = "transfer"))]
-#[allow(deprecated)] // Verify the retained token-taking kernels.
 mod tests {
     use super::*;
+    use crate::default::{
+        bt709_to_linear, hlg_to_linear, linear_to_bt709, linear_to_hlg, linear_to_pq,
+        linear_to_srgb, pq_to_linear, srgb_to_linear,
+    };
     use std::eprintln;
 
     // C0-continuous (moxcms) constants matching the polynomial approximation.
@@ -487,8 +362,8 @@ mod tests {
                     };
 
                     #[archmage::arcane]
-                    fn call(token: archmage::X64V3Token, v: [f32; 8]) -> [f32; 8] {
-                        $x8_fn(token, v)
+                    fn call(_token: archmage::X64V3Token, v: [f32; 8]) -> [f32; 8] {
+                        $x8_fn(v)
                     }
 
                     let input = [0.0, 0.1, 0.2, 0.3, 0.5, 0.7, 0.9, 1.0];
@@ -507,49 +382,49 @@ mod tests {
 
         test_x8_tf!(
             srgb_to_linear_x8,
-            crate::tokens::x8::tf_srgb_to_linear_v3,
+            crate::target_features::x8::srgb_to_linear_v3,
             srgb_to_linear,
             1e-5
         );
         test_x8_tf!(
             linear_to_srgb_x8,
-            crate::tokens::x8::tf_linear_to_srgb_v3,
+            crate::target_features::x8::linear_to_srgb_v3,
             linear_to_srgb,
             1e-5
         );
         test_x8_tf!(
             bt709_to_linear_x8,
-            crate::tokens::x8::bt709_to_linear_v3,
+            crate::target_features::x8::bt709_to_linear_v3,
             bt709_to_linear,
             1e-5
         );
         test_x8_tf!(
             linear_to_bt709_x8,
-            crate::tokens::x8::linear_to_bt709_v3,
+            crate::target_features::x8::linear_to_bt709_v3,
             linear_to_bt709,
             1e-4
         );
         test_x8_tf!(
             pq_to_linear_x8,
-            crate::tokens::x8::pq_to_linear_v3,
+            crate::target_features::x8::pq_to_linear_v3,
             pq_to_linear,
             1e-5
         );
         test_x8_tf!(
             linear_to_pq_x8,
-            crate::tokens::x8::linear_to_pq_v3,
+            crate::target_features::x8::linear_to_pq_v3,
             linear_to_pq,
             1e-5
         );
         test_x8_tf!(
             hlg_to_linear_x8,
-            crate::tokens::x8::hlg_to_linear_v3,
+            crate::target_features::x8::hlg_to_linear_v3,
             hlg_to_linear,
             1e-4
         );
         test_x8_tf!(
             linear_to_hlg_x8,
-            crate::tokens::x8::linear_to_hlg_v3,
+            crate::target_features::x8::linear_to_hlg_v3,
             linear_to_hlg,
             1e-4
         );

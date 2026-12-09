@@ -1,5 +1,7 @@
-//! Rational polynomial evaluation and transfer-kernel rounding policy.
+//! Rational polynomial evaluation, transfer-kernel rounding policy, and the
+//! crate-private `SimdF32` abstraction shared across x4/x8/x16 kernels.
 
+use core::ops::{Add, BitAnd, BitOr, Div, Mul, Neg, Sub};
 use magetypes::{
     scalar::F32ScalarBackend,
     simd::{backends::*, generic::*},
@@ -55,102 +57,225 @@ pub(crate) fn mla_scalar<T: F32ScalarBackend>(token: T, a: f32, b: f32, c: f32) 
 
 pub(crate) use crate::mlaf::hw_sqrt_f32 as fast_sqrt_f32;
 
-// x86 and WASM can select the non-NaN right operand directly. NEON's
-// numeric max can return a NaN for a signalling input, so use an ordered
-// mask there to guarantee positive zero for every NaN.
-//
-// On AArch64 with LLVM 22, `v & v.simd_gt(0.0)` can fold back into `fmaxnm`
-// when followed by `fminnm` or FP ops (issue #42). Use:
-// - `clamp_zero_one!` when clamping to `[0.0, 1.0]` (runs `min_fast(one)` in
-//   parallel with `simd_gt(zero)` before `&` — shorter critical path and never
-//   folds to `fmaxnm`),
-// - `clamp_non_nan_bounds!` when clamping to `[lo, hi]` with `0 < lo < hi`,
-// - `floor_zero_int!` for standalone `<= 0` / `NaN` -> `+0.0` (integer domain
-//   unsigned `u <= 0x7f80_0000` via sign-flip XOR, compiles to `cmhi` + `and`
-//   on NEON with no FP compare for LLVM to fold).
-#[allow(unused_macros)]
-macro_rules! floor_zero {
-    ($value:ident, $zero:ident) => {
-        if cfg!(target_arch = "aarch64") {
-            $value & $value.simd_gt($zero)
-        } else {
-            const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                .non_nan_rhs()
-                .bits();
-            $value.max_with::<NON_NAN_RHS>($zero)
-        }
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use floor_zero;
+/// Width-generic `f32` SIMD vector operations for shared x4/x8/x16 kernels.
+///
+/// Every method is `#[inline(always)]` so LLVM monomorphizes and inlines the
+/// generic kernels directly into the enclosing `#[target_feature]` function
+/// with zero abstraction overhead.
+pub(crate) trait SimdF32<const N: usize>:
+    Copy
+    + Add<Output = Self>
+    + Sub<Output = Self>
+    + Mul<Output = Self>
+    + Div<Output = Self>
+    + BitAnd<Output = Self>
+    + BitOr<Output = Self>
+    + Neg<Output = Self>
+{
+    type Token: Copy + F32ScalarBackend;
 
-macro_rules! clamp_zero_one {
-    ($value:ident, $zero:ident, $one:ident) => {
-        if cfg!(target_arch = "aarch64") {
-            $value.min_fast($one) & $value.simd_gt($zero)
-        } else {
-            const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                .non_nan_rhs()
-                .bits();
-            $value.max_with::<NON_NAN_RHS>($zero).min_fast($one)
-        }
-    };
-}
-pub(crate) use clamp_zero_one;
+    fn zero(t: Self::Token) -> Self;
+    fn splat(t: Self::Token, v: f32) -> Self;
+    fn from_array(t: Self::Token, a: [f32; N]) -> Self;
+    fn load(t: Self::Token, src: &[f32; N]) -> Self;
+    fn from_u16(t: Self::Token, src: &[u16; N]) -> Self;
+    fn to_array(self) -> [f32; N];
+    fn store(self, dst: &mut [f32; N]);
 
-#[cfg(feature = "transfer")]
-macro_rules! clamp_non_nan_bounds {
-    ($float:ident, $value:ident, $lo:ident, $hi:ident) => {
-        if cfg!(target_arch = "aarch64") {
-            $float::blend($value.simd_gt($lo), $value.min_fast($hi), $lo)
-        } else {
-            const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                .non_nan_rhs()
-                .bits();
-            $value.max_with::<NON_NAN_RHS>($lo).min_fast($hi)
-        }
-    };
-}
-#[cfg(feature = "transfer")]
-pub(crate) use clamp_non_nan_bounds;
+    fn broadcast_rgba_alpha(self) -> Self;
+    fn with_rgba_alpha(self, original: Self) -> Self;
 
-#[cfg(feature = "transfer")]
-macro_rules! floor_zero_int {
-    ($token:ident, $int:ident, $value:ident, $zero:ident) => {
-        if cfg!(target_arch = "aarch64") {
-            // Positive finite, +0.0, and +inf have IEEE-754 bits in
-            // 0x0000_0000..=0x7f80_0000; all negatives, -0.0, and all NaNs
-            // (including +sNaN 0x7f80_0001) lie above 0x7f80_0000 as unsigned
-            // u32. XOR with i32::MIN maps unsigned order onto signed i32,
-            // which LLVM lowers to a single NEON `cmhi` + `and`.
-            let bits = $value.bitcast_to_i32();
-            let flip = $int::splat_t($token, i32::MIN);
-            let limit = $int::splat_t($token, (0x7f80_0000_u32 as i32) ^ i32::MIN);
-            let keep = (bits ^ flip).simd_le(limit);
-            (bits & keep).bitcast_to_f32()
-        } else {
-            const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
-                .non_nan_rhs()
-                .bits();
-            $value.max_with::<NON_NAN_RHS>($zero)
-        }
-    };
-}
-#[cfg(feature = "transfer")]
-pub(crate) use floor_zero_int;
+    fn abs(self) -> Self;
+    fn round_nearest(self) -> Self;
+    fn recip_approx(self) -> Self;
+    fn min_val(self, rhs: Self) -> Self;
+    fn min_fast(self, rhs: Self) -> Self;
+    #[cfg(feature = "transfer")]
+    fn max_fast(self, rhs: Self) -> Self;
+    #[cfg(feature = "transfer")]
+    fn clamp_non_nan_bounds(self, lo: Self, hi: Self) -> Self;
+    /// Clamp to `[0.0, 1.0]`, mapping `<= 0.0` and all `NaN` (including sNaN)
+    /// to `+0.0`.
+    ///
+    /// On AArch64, `min_fast(one)` runs before (and in parallel with) the
+    /// ordered `> 0.0` mask so LLVM 22 cannot fold `v & (v > 0.0)` back into
+    /// `fmaxnm` (issue #42).
+    fn clamp_zero_one(self, one: Self) -> Self;
+    /// Clamp `<= 0.0` and `NaN` to `+0.0`.
+    ///
+    /// x86 and WASM select the non-NaN right operand directly; NEON uses an
+    /// ordered mask so signalling NaNs also map to `+0.0`.
+    fn floor_zero(self) -> Self;
 
-/// Multiply-add and hardware square-root in the kernels. Fused wherever that costs nothing or the
-/// scalar tier needs it, so every native tier gives the same bits. On WASM, `mul_add_fused` is
-/// software unless the engine fuses, so it stays relaxed there unless `precise-portable` asks for
-/// the same bits.
-pub(crate) trait Mla: Sized {
+    fn simd_lt(self, rhs: Self) -> Self;
+    fn simd_le(self, rhs: Self) -> Self;
+    fn simd_gt(self, rhs: Self) -> Self;
+    fn simd_ge(self, rhs: Self) -> Self;
+    #[cfg(feature = "transfer")]
+    fn simd_eq(self, rhs: Self) -> Self;
+    fn simd_ne(self, rhs: Self) -> Self;
+    fn blend(mask: Self, if_true: Self, if_false: Self) -> Self;
+
+    /// Multiply-add with the crate's rounding policy: fused on native and
+    /// `precise-portable`, relaxed on default WASM.
     fn mla(self, a: Self, b: Self) -> Self;
+    fn mul_add_relaxed(self, a: Self, b: Self) -> Self;
+    fn mul_neg_add_relaxed(self, a: Self, b: Self) -> Self;
+    /// Hardware square root (consistent across SIMD and scalar tiers).
     fn fast_sqrt(self) -> Self;
 }
 
-macro_rules! mla_for {
-    ($vector:ident, $backend:ident) => {
-        impl<T: $backend> Mla for $vector<T> {
+/// Extension of [`SimdF32`] for mask reductions, integer conversions, and
+/// `magemath::SimdMath` operations (requires `F32xNConvert`).
+pub(crate) trait SimdF32Mask<const N: usize>: SimdF32<N> + magemath::SimdMath {
+    #[cfg(feature = "transfer")]
+    fn all_true(self) -> bool;
+    fn any_true(self) -> bool;
+    /// Clamp `<= 0.0` and all `NaN` (including sNaN) to `+0.0` in the integer
+    /// domain on AArch64 (`cmhi` + `and`) so LLVM 22 cannot fold it to `fmaxnm`.
+    #[cfg(feature = "transfer")]
+    fn floor_zero_int(self) -> Self;
+    #[cfg(any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        target_arch = "aarch64",
+        target_arch = "wasm32"
+    ))]
+    fn to_u16_trunc(self) -> [u16; N];
+    fn to_i32_trunc_masked_12(self) -> [i32; N];
+}
+
+macro_rules! impl_simd_f32 {
+    ($vector:ident, $ivector:ident, $backend:ident, $convert:ident, $lanes:literal) => {
+        impl<T: $backend> SimdF32<$lanes> for $vector<T> {
+            type Token = T;
+
+            #[inline(always)]
+            fn zero(t: T) -> Self {
+                Self::zero_t(t)
+            }
+            #[inline(always)]
+            fn splat(t: T, v: f32) -> Self {
+                Self::splat_t(t, v)
+            }
+            #[inline(always)]
+            fn from_array(t: T, a: [f32; $lanes]) -> Self {
+                Self::from_array_t(t, a)
+            }
+            #[inline(always)]
+            fn load(t: T, src: &[f32; $lanes]) -> Self {
+                Self::load_t(t, src)
+            }
+            #[inline(always)]
+            fn from_u16(t: T, src: &[u16; $lanes]) -> Self {
+                Self::from_u16_t(t, src)
+            }
+            #[inline(always)]
+            fn to_array(self) -> [f32; $lanes] {
+                $vector::to_array(self)
+            }
+            #[inline(always)]
+            fn store(self, dst: &mut [f32; $lanes]) {
+                $vector::store(self, dst);
+            }
+            #[inline(always)]
+            fn broadcast_rgba_alpha(self) -> Self {
+                $vector::broadcast_rgba_alpha(self)
+            }
+            #[inline(always)]
+            fn with_rgba_alpha(self, original: Self) -> Self {
+                $vector::with_rgba_alpha(self, original)
+            }
+            #[inline(always)]
+            fn abs(self) -> Self {
+                $vector::abs(self)
+            }
+            #[inline(always)]
+            fn round_nearest(self) -> Self {
+                $vector::round(self)
+            }
+            #[inline(always)]
+            fn recip_approx(self) -> Self {
+                const APPROX: u32 = magetypes::numerics::RecipOptions::new().approx().bits();
+                self.recip_with::<APPROX>()
+            }
+            #[inline(always)]
+            fn min_val(self, rhs: Self) -> Self {
+                $vector::min(self, rhs)
+            }
+            #[inline(always)]
+            fn min_fast(self, rhs: Self) -> Self {
+                $vector::min_fast(self, rhs)
+            }
+            #[cfg(feature = "transfer")]
+            #[inline(always)]
+            fn max_fast(self, rhs: Self) -> Self {
+                $vector::max_fast(self, rhs)
+            }
+            #[cfg(feature = "transfer")]
+            #[inline(always)]
+            fn clamp_non_nan_bounds(self, lo: Self, hi: Self) -> Self {
+                if cfg!(target_arch = "aarch64") {
+                    Self::blend(self.simd_gt(lo), self.min_fast(hi), lo)
+                } else {
+                    const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                        .non_nan_rhs()
+                        .bits();
+                    self.max_with::<NON_NAN_RHS>(lo).min_fast(hi)
+                }
+            }
+            #[inline(always)]
+            fn clamp_zero_one(self, one: Self) -> Self {
+                let zero = Self::zero_t(self.token());
+                if cfg!(target_arch = "aarch64") {
+                    self.min_fast(one) & self.simd_gt(zero)
+                } else {
+                    const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                        .non_nan_rhs()
+                        .bits();
+                    self.max_with::<NON_NAN_RHS>(zero).min_fast(one)
+                }
+            }
+            #[inline(always)]
+            fn floor_zero(self) -> Self {
+                let zero = Self::zero_t(self.token());
+                if cfg!(target_arch = "aarch64") {
+                    self & self.simd_gt(zero)
+                } else {
+                    const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                        .non_nan_rhs()
+                        .bits();
+                    self.max_with::<NON_NAN_RHS>(zero)
+                }
+            }
+            #[inline(always)]
+            fn simd_lt(self, rhs: Self) -> Self {
+                $vector::simd_lt(self, rhs)
+            }
+            #[inline(always)]
+            fn simd_le(self, rhs: Self) -> Self {
+                $vector::simd_le(self, rhs)
+            }
+            #[inline(always)]
+            fn simd_gt(self, rhs: Self) -> Self {
+                $vector::simd_gt(self, rhs)
+            }
+            #[inline(always)]
+            fn simd_ge(self, rhs: Self) -> Self {
+                $vector::simd_ge(self, rhs)
+            }
+            #[cfg(feature = "transfer")]
+            #[inline(always)]
+            fn simd_eq(self, rhs: Self) -> Self {
+                $vector::simd_eq(self, rhs)
+            }
+            #[inline(always)]
+            fn simd_ne(self, rhs: Self) -> Self {
+                $vector::simd_ne(self, rhs)
+            }
+            #[inline(always)]
+            fn blend(mask: Self, if_true: Self, if_false: Self) -> Self {
+                $vector::blend(mask, if_true, if_false)
+            }
             #[inline(always)]
             fn mla(self, a: Self, b: Self) -> Self {
                 if USE_FUSED_MATH {
@@ -165,8 +290,8 @@ macro_rules! mla_for {
                         use archmage::SimdToken;
                         if let Some(w) = archmage::Wasm128Token::summon() {
                             let (sa, aa, ba) = (self.to_array(), a.to_array(), b.to_array());
-                            let mut out = [0.0f32; _];
-                            for i in 0..sa.len() {
+                            let mut out = [0.0f32; $lanes];
+                            for i in 0..$lanes {
                                 out[i] =
                                     magetypes::scalar::mul_add_relaxed_f32(w, sa[i], aa[i], ba[i]);
                             }
@@ -176,7 +301,14 @@ macro_rules! mla_for {
                     self.mul_add_relaxed(a, b)
                 }
             }
-
+            #[inline(always)]
+            fn mul_add_relaxed(self, a: Self, b: Self) -> Self {
+                $vector::mul_add_relaxed(self, a, b)
+            }
+            #[inline(always)]
+            fn mul_neg_add_relaxed(self, a: Self, b: Self) -> Self {
+                $vector::mul_neg_add_relaxed(self, a, b)
+            }
             #[inline(always)]
             fn fast_sqrt(self) -> Self {
                 let t = self.token();
@@ -187,70 +319,110 @@ macro_rules! mla_for {
                 }
             }
         }
-    };
-}
-mla_for!(f32x4, F32x4Backend);
-mla_for!(f32x8, F32x8Backend);
-mla_for!(f32x16, F32x16Backend);
 
-macro_rules! polynomial_for {
-    ($name:ident, $float:ident, $backend:ident) => {
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn $name<T: $backend, const N: usize>(
-            t: T,
-            x: $float<T>,
-            coefficients: [f32; N],
-        ) -> $float<T> {
-            let (&last, rest) = coefficients.split_last().expect("nonempty polynomial");
-            rest.iter()
-                .rev()
-                .fold($float::splat_t(t, last), |acc, &coefficient| {
-                    acc.mla(x, $float::splat_t(t, coefficient))
-                })
-        }
-    };
-}
-
-polynomial_for!(eval_poly_x4, f32x4, F32x4Backend);
-polynomial_for!(eval_poly_x8, f32x8, F32x8Backend);
-polynomial_for!(eval_poly_x16, f32x16, F32x16Backend);
-
-macro_rules! blended_polynomial_for {
-    ($name:ident, $float:ident, $backend:ident) => {
-        #[cfg(feature = "transfer")]
-        #[inline(always)]
-        pub(crate) fn $name<T: $backend, const N: usize>(
-            t: T,
-            x: $float<T>,
-            mask: $float<T>,
-            when_true: [f32; N],
-            when_false: [f32; N],
-        ) -> $float<T> {
-            let last_t = when_true[N - 1];
-            let last_f = when_false[N - 1];
-            let mut acc = if last_t.to_bits() == last_f.to_bits() {
-                $float::splat_t(t, last_t)
-            } else {
-                $float::blend(mask, $float::splat_t(t, last_t), $float::splat_t(t, last_f))
-            };
-            let mut i = N - 1;
-            while i > 0 {
-                i -= 1;
-                let ct = when_true[i];
-                let cf = when_false[i];
-                let c = if ct.to_bits() == cf.to_bits() {
-                    $float::splat_t(t, ct)
-                } else {
-                    $float::blend(mask, $float::splat_t(t, ct), $float::splat_t(t, cf))
-                };
-                acc = acc.mla(x, c);
+        impl<T: $convert> SimdF32Mask<$lanes> for $vector<T> {
+            #[cfg(feature = "transfer")]
+            #[inline(always)]
+            fn all_true(self) -> bool {
+                self.bitcast_to_i32().all_true()
             }
-            acc
+            #[inline(always)]
+            fn any_true(self) -> bool {
+                self.bitcast_to_i32().any_true()
+            }
+            #[cfg(feature = "transfer")]
+            #[inline(always)]
+            fn floor_zero_int(self) -> Self {
+                if cfg!(target_arch = "aarch64") {
+                    let t = self.token();
+                    let bits = self.bitcast_to_i32();
+                    let flip = $ivector::splat_t(t, i32::MIN);
+                    let limit = $ivector::splat_t(t, (0x7f80_0000_u32 as i32) ^ i32::MIN);
+                    let keep = (bits ^ flip).simd_le(limit);
+                    (bits & keep).bitcast_to_f32()
+                } else {
+                    const NON_NAN_RHS: u32 = magetypes::numerics::ExtremaOptions::new()
+                        .non_nan_rhs()
+                        .bits();
+                    self.max_with::<NON_NAN_RHS>(Self::zero_t(self.token()))
+                }
+            }
+            #[cfg(any(
+                all(target_arch = "x86_64", target_feature = "sse2"),
+                target_arch = "aarch64",
+                target_arch = "wasm32"
+            ))]
+            #[inline(always)]
+            fn to_u16_trunc(self) -> [u16; $lanes] {
+                const TRUNC: u32 = magetypes::numerics::IntConvert::new()
+                    .trunc()
+                    .in_range()
+                    .bits();
+                self.to_u16_with::<TRUNC>()
+            }
+            #[inline(always)]
+            fn to_i32_trunc_masked_12(self) -> [i32; $lanes] {
+                const TRUNC: u32 = magetypes::numerics::IntConvert::new()
+                    .trunc()
+                    .in_range()
+                    .bits();
+                let mask = $ivector::splat_t(self.token(), 0xFFF);
+                (self.to_i32_with::<TRUNC>() & mask).to_array()
+            }
         }
     };
 }
 
-blended_polynomial_for!(eval_blended_poly_x4, f32x4, F32x4Backend);
-blended_polynomial_for!(eval_blended_poly_x8, f32x8, F32x8Backend);
-blended_polynomial_for!(eval_blended_poly_x16, f32x16, F32x16Backend);
+impl_simd_f32!(f32x4, i32x4, F32x4Backend, F32x4Convert, 4);
+#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
+impl_simd_f32!(f32x8, i32x8, F32x8Backend, F32x8Convert, 8);
+#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
+impl_simd_f32!(f32x16, i32x16, F32x16Backend, F32x16Convert, 16);
+
+/// Evaluate a polynomial using Horner's method on any width `SimdF32<N>`.
+#[inline(always)]
+pub(crate) fn eval_poly<V: SimdF32<N>, const N: usize, const P: usize>(
+    t: V::Token,
+    x: V,
+    coefficients: [f32; P],
+) -> V {
+    let mut acc = V::splat(t, coefficients[P - 1]);
+    let mut i = P - 1;
+    while i > 0 {
+        i -= 1;
+        acc = acc.mla(x, V::splat(t, coefficients[i]));
+    }
+    acc
+}
+
+/// Evaluate one of two polynomials selected per lane by `mask`.
+#[cfg(feature = "transfer")]
+#[inline(always)]
+pub(crate) fn eval_blended_poly<V: SimdF32<N>, const N: usize, const P: usize>(
+    t: V::Token,
+    x: V,
+    mask: V,
+    when_true: [f32; P],
+    when_false: [f32; P],
+) -> V {
+    let last_t = when_true[P - 1];
+    let last_f = when_false[P - 1];
+    let mut acc = if last_t.to_bits() == last_f.to_bits() {
+        V::splat(t, last_t)
+    } else {
+        V::blend(mask, V::splat(t, last_t), V::splat(t, last_f))
+    };
+    let mut i = P - 1;
+    while i > 0 {
+        i -= 1;
+        let ct = when_true[i];
+        let cf = when_false[i];
+        let c = if ct.to_bits() == cf.to_bits() {
+            V::splat(t, ct)
+        } else {
+            V::blend(mask, V::splat(t, ct), V::splat(t, cf))
+        };
+        acc = acc.mla(x, c);
+    }
+    acc
+}

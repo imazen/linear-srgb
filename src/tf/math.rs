@@ -1,8 +1,9 @@
 //! Transfer profiles, const-generic rail ablation, and exceptional-lane fallbacks.
+use super::polynomial::SimdF32Mask;
 use archmage::ScalarToken;
-use magemath::SimdMath;
 use magemath::powf::{Powf, PowfDomain, PowfOptions};
-use magetypes::simd::{backends::*, generic::*};
+#[cfg(feature = "transfer")]
+use magetypes::simd::backends::F32x4Convert;
 
 pub(crate) const MATH_PORTABILITY: magemath::Portability = if super::polynomial::USE_FUSED_MATH {
     magemath::Portability::BitExact
@@ -192,177 +193,148 @@ fn preserve_nans_patch<const N: usize>(src: &[f32; N], out: &mut [f32; N]) {
     }
 }
 
-// A full store avoids AVX2's masked-store lowering on the finite hot path.
 #[cfg(target_arch = "x86_64")]
-macro_rules! store_gamma_avx2 {
-    ($v:ident, $result:ident, $slot:ident) => {
-        if $v.simd_ne($v).bitcast_to_i32().any_true() {
-            let mut out = $result.to_array();
-            preserve_nans_patch($slot, &mut out);
-            *$slot = out;
-        } else {
-            $result.store($slot);
-        }
-    };
+#[inline(always)]
+fn store_gamma_avx2<V: SimdF32Mask<N>, const N: usize>(v: V, result: V, slot: &mut [f32; N]) {
+    // A full store avoids AVX2's masked-store lowering on the finite hot path.
+    if v.simd_ne(v).any_true() {
+        let mut out = result.to_array();
+        preserve_nans_patch(slot, &mut out);
+        *slot = out;
+    } else {
+        result.store(slot);
+    }
 }
 
-macro_rules! gamma_for {
-    ($name:ident, $name_cfg:ident, $in_range:ident, $zero_exp:ident, $slice:ident, $slice_cfg:ident, $float:ident, $backend:ident, $width:literal) => {
-        #[inline(always)]
-        pub(crate) fn $zero_exp<T: $backend>(t: T, v: $float<T>) -> $float<T> {
-            let zero = $float::zero_t(t);
-            let result = v.simd_gt(zero) & $float::splat_t(t, 1.0);
-            $float::blend(v.simd_ne(v), v, result)
-        }
+#[inline(always)]
+pub(crate) fn gamma_zero<V: SimdF32Mask<N>, const N: usize>(t: V::Token, v: V) -> V {
+    let result = v.simd_gt(V::zero(t)) & V::splat(t, 1.0);
+    V::blend(v.simd_ne(v), v, result)
+}
 
-        #[inline(always)]
-        pub(crate) fn $in_range<T: $backend>(t: T, v: $float<T>, n: f32) -> $float<T> {
-            let _ = t;
+#[inline(always)]
+pub(crate) fn gamma_in_range<V: SimdF32Mask<N>, const N: usize>(_t: V::Token, v: V, n: f32) -> V {
+    let result = v.powf::<GAMMA>(n);
+    V::blend(v.simd_ne(v), v, result)
+}
+
+#[inline(always)]
+pub(crate) fn gamma_vec_cfg<V: SimdF32Mask<N>, const N: usize, const RAILS: bool>(
+    t: V::Token,
+    v: V,
+    n: f32,
+) -> V {
+    if !RAILS {
+        return v.powf::<GAMMA_UNCHECKED>(n);
+    }
+    if !(0.0..=4.0).contains(&n) {
+        return V::from_array(t, gamma_outside_fit(v.to_array(), n));
+    }
+    if n == 0.0 {
+        return gamma_zero(t, v);
+    }
+    gamma_in_range(t, v, n)
+}
+
+#[inline(always)]
+pub(crate) fn gamma_vec<V: SimdF32Mask<N>, const N: usize>(t: V::Token, v: V, n: f32) -> V {
+    gamma_vec_cfg::<V, N, true>(t, v, n)
+}
+
+fn gamma_tail_unchecked<V: SimdF32Mask<N>, const N: usize>(
+    (t, n): (V::Token, f32),
+    chunk: [f32; N],
+) -> [f32; N] {
+    V::from_array(t, chunk)
+        .powf::<GAMMA_UNCHECKED>(n)
+        .to_array()
+}
+
+fn gamma_tail_zero<V: SimdF32Mask<N>, const N: usize>(t: V::Token, chunk: [f32; N]) -> [f32; N] {
+    gamma_zero::<V, N>(t, V::from_array(t, chunk)).to_array()
+}
+
+fn gamma_tail_in_range<V: SimdF32Mask<N>, const N: usize>(
+    (t, n): (V::Token, f32),
+    chunk: [f32; N],
+) -> [f32; N] {
+    gamma_in_range::<V, N>(t, V::from_array(t, chunk), n).to_array()
+}
+
+#[inline(always)]
+pub(crate) fn gamma_slice_cfg<V: SimdF32Mask<N>, const N: usize, const RAILS: bool>(
+    t: V::Token,
+    values: &mut [f32],
+    n: f32,
+) {
+    if !RAILS {
+        crate::kernels::map_slice_inline!(
+            values,
+            N,
+            (t, n),
+            |chunk| V::from_array(t, chunk)
+                .powf::<GAMMA_UNCHECKED>(n)
+                .to_array(),
+            gamma_tail_unchecked::<V, N>
+        );
+        return;
+    }
+    if !(0.0..=4.0).contains(&n) {
+        gamma_outside_fit_slice(values, n);
+        return;
+    }
+    if n == 0.0 {
+        #[cfg(target_arch = "x86_64")]
+        if N == 8 {
+            let (chunks, remainder) = values.as_chunks_mut::<N>();
+            let zero = V::zero(t);
+            let one = V::splat(t, 1.0);
+            for slot in chunks {
+                let v = V::load(t, slot);
+                let result = v.simd_gt(zero) & one;
+                store_gamma_avx2(v, result, slot);
+            }
+            if !remainder.is_empty() {
+                crate::kernels::finish_tail_cold(remainder, t, gamma_tail_zero::<V, N>);
+            }
+            return;
+        }
+        crate::kernels::map_slice_inline!(
+            values,
+            N,
+            t,
+            |chunk| gamma_zero::<V, N>(t, V::from_array(t, chunk)).to_array(),
+            gamma_tail_zero::<V, N>
+        );
+        return;
+    }
+    #[cfg(target_arch = "x86_64")]
+    if N == 8 {
+        let (chunks, remainder) = values.as_chunks_mut::<N>();
+        for slot in chunks {
+            let v = V::load(t, slot);
             let result = v.powf::<GAMMA>(n);
-            $float::blend(v.simd_ne(v), v, result)
+            store_gamma_avx2(v, result, slot);
         }
-
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn $name_cfg<T: $backend, const RAILS: bool>(
-            t: T,
-            v: $float<T>,
-            n: f32,
-        ) -> $float<T> {
-            if !RAILS {
-                return v.powf::<GAMMA_UNCHECKED>(n);
-            }
-            if !(0.0..=4.0).contains(&n) {
-                return $float::from_array_t(t, gamma_outside_fit(v.to_array(), n));
-            }
-            if n == 0.0 {
-                return $zero_exp(t, v);
-            }
-            $in_range(t, v, n)
+        if !remainder.is_empty() {
+            crate::kernels::finish_tail_cold(remainder, (t, n), gamma_tail_in_range::<V, N>);
         }
-
-        #[inline(always)]
-        pub(crate) fn $name<T: $backend>(t: T, v: $float<T>, n: f32) -> $float<T> {
-            $name_cfg::<T, true>(t, v, n)
-        }
-
-        #[allow(dead_code)]
-        #[inline(always)]
-        pub(crate) fn $slice_cfg<T: $backend, const RAILS: bool>(t: T, values: &mut [f32], n: f32) {
-            if !RAILS {
-                fn tail_unchecked<T: $backend>(
-                    (t, n): (T, f32),
-                    chunk: [f32; $width],
-                ) -> [f32; $width] {
-                    $float::from_array_t(t, chunk)
-                        .powf::<GAMMA_UNCHECKED>(n)
-                        .to_array()
-                }
-                crate::kernels::map_slice_inline!(
-                    values,
-                    $width,
-                    (t, n),
-                    |chunk| $float::from_array_t(t, chunk)
-                        .powf::<GAMMA_UNCHECKED>(n)
-                        .to_array(),
-                    tail_unchecked::<T>
-                );
-                return;
-            }
-            if !(0.0..=4.0).contains(&n) {
-                gamma_outside_fit_slice(values, n);
-                return;
-            }
-            if n == 0.0 {
-                fn tail_zero<T: $backend>(t: T, chunk: [f32; $width]) -> [f32; $width] {
-                    $zero_exp(t, $float::from_array_t(t, chunk)).to_array()
-                }
-                #[cfg(target_arch = "x86_64")]
-                if $width == 8 {
-                    let (chunks, remainder) = values.as_chunks_mut::<$width>();
-                    let zero = $float::zero_t(t);
-                    let one = $float::splat_t(t, 1.0);
-                    for slot in chunks {
-                        let v = $float::load_t(t, slot);
-                        let result = v.simd_gt(zero) & one;
-                        store_gamma_avx2!(v, result, slot);
-                    }
-                    if !remainder.is_empty() {
-                        crate::kernels::finish_tail_cold(remainder, t, tail_zero::<T>);
-                    }
-                    return;
-                }
-                crate::kernels::map_slice_inline!(
-                    values,
-                    $width,
-                    t,
-                    |chunk| $zero_exp(t, $float::from_array_t(t, chunk)).to_array(),
-                    tail_zero::<T>
-                );
-                return;
-            }
-            fn tail_in_range<T: $backend>((t, n): (T, f32), chunk: [f32; $width]) -> [f32; $width] {
-                $in_range(t, $float::from_array_t(t, chunk), n).to_array()
-            }
-            #[cfg(target_arch = "x86_64")]
-            if $width == 8 {
-                let (chunks, remainder) = values.as_chunks_mut::<$width>();
-                for slot in chunks {
-                    let v = $float::load_t(t, slot);
-                    let result = v.powf::<GAMMA>(n);
-                    store_gamma_avx2!(v, result, slot);
-                }
-                if !remainder.is_empty() {
-                    crate::kernels::finish_tail_cold(remainder, (t, n), tail_in_range::<T>);
-                }
-                return;
-            }
-            crate::kernels::map_slice_inline!(
-                values,
-                $width,
-                (t, n),
-                |chunk| $in_range(t, $float::from_array_t(t, chunk), n).to_array(),
-                tail_in_range::<T>
-            );
-        }
-
-        #[inline(always)]
-        pub(crate) fn $slice<T: $backend>(t: T, values: &mut [f32], n: f32) {
-            $slice_cfg::<T, true>(t, values, n);
-        }
-    };
+        return;
+    }
+    crate::kernels::map_slice_inline!(
+        values,
+        N,
+        (t, n),
+        |chunk| gamma_in_range::<V, N>(t, V::from_array(t, chunk), n).to_array(),
+        gamma_tail_in_range::<V, N>
+    );
 }
 
-gamma_for!(
-    gamma_x4,
-    gamma_x4_cfg,
-    gamma_in_range_x4,
-    gamma_zero_x4,
-    gamma_slice_x4,
-    gamma_slice_x4_cfg,
-    f32x4,
-    F32x4Convert,
-    4
-);
-gamma_for!(
-    gamma_x8,
-    gamma_x8_cfg,
-    gamma_in_range_x8,
-    gamma_zero_x8,
-    gamma_slice_x8,
-    gamma_slice_x8_cfg,
-    f32x8,
-    F32x8Convert,
-    8
-);
-gamma_for!(
-    gamma_x16,
-    gamma_x16_cfg,
-    gamma_in_range_x16,
-    gamma_zero_x16,
-    gamma_slice_x16,
-    gamma_slice_x16_cfg,
-    f32x16,
-    F32x16Convert,
-    16
-);
+#[inline(always)]
+pub(crate) fn gamma_slice<V: SimdF32Mask<N>, const N: usize>(
+    t: V::Token,
+    values: &mut [f32],
+    n: f32,
+) {
+    gamma_slice_cfg::<V, N, true>(t, values, n);
+}
