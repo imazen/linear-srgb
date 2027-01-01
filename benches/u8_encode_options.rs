@@ -22,6 +22,7 @@ fn bench(suite: &mut Suite) {
                 .max_time(Duration::from_secs(1));
             g.throughput(Throughput::Elements(n as u64));
             for name in [
+                "packed",
                 "lut12",
                 "lut16",
                 "corrected",
@@ -32,13 +33,14 @@ fn bench(suite: &mut Suite) {
                 g.bench(name, move |b| {
                     b.iter(|| {
                         let src = black_box(input);
-                        if name == "lut12" {
+                        if name == "packed" {
                             d::linear_to_srgb_u8_slice(src, &mut out);
                         } else if name == "floor_corrected" {
                             options::floor_corrected_slice(src, &mut out, opts);
                         } else {
                             for (&x, y) in src.iter().zip(&mut out) {
                                 *y = match name {
+                                    "lut12" => opts.uniform(x),
                                     "lut16" => opts.wide(x),
                                     "corrected" => opts.corrected(x),
                                     _ => opts.polynomial(x),
@@ -67,6 +69,7 @@ fn bench(suite: &mut Suite) {
                 .max_time(Duration::from_secs(1));
             g.throughput(Throughput::Elements(n as u64));
             for name in [
+                "packed",
                 "lut12",
                 "lut16",
                 "corrected",
@@ -77,7 +80,7 @@ fn bench(suite: &mut Suite) {
                 g.bench(name, move |b| {
                     b.iter(|| {
                         let src = black_box(rgba);
-                        if name == "lut12" {
+                        if name == "packed" {
                             d::unpremultiply_linear_to_srgb_u8_rgba_slice(src, &mut out);
                         } else if name == "floor_corrected" {
                             options::floor_corrected_rgba_slice(src, &mut out, opts);
@@ -96,6 +99,7 @@ fn bench(suite: &mut Suite) {
                                 for k in 0..3 {
                                     let x = s[k] * inv;
                                     dst[k] = match name {
+                                        "lut12" => opts.uniform(x),
                                         "lut16" => opts.wide(x),
                                         "corrected" => opts.corrected(x),
                                         "floor_corrected" => opts.floor_corrected(x),

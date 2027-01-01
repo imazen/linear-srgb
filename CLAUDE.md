@@ -18,7 +18,9 @@ The release stack keeps #35 pending numerical review.
 
 ## Frozen numerical baseline
 
-`goldens/` freezes the unchanged numerical source at `c5b83e3e` before PR #30.
+`goldens/` uses the numerical source at `c5b83e3e` before PR #30 as its baseline.
+Four u8 encoders use reference-derived rows for exact byte rounding as
+described in [the fixture history](goldens/README.md).
 It stores per-operation chunk hashes and complete output bits only for 256 u8
 inputs. See [goldens/README.md](goldens/README.md) for pinned dependencies,
 captured arithmetic policies, coverage and review commands. Check new code

@@ -1,7 +1,7 @@
 //! Precomputed sRGB tables for caller-selected resolutions.
 //!
-//! Use [`LinearizationTable`](crate::lut::LinearizationTable) for discrete
-//! sRGB codes and [`EncodingTable`](crate::lut::EncodingTable) for uniformly
+//! Use [`LinearizationTable`] for discrete
+//! sRGB codes and [`EncodingTable`] for uniformly
 //! spaced linear-light samples. For standard U8 and U16
 //! conversion, the free functions in [`crate::default`] already handle
 //! normalization and quantization.
@@ -120,6 +120,24 @@ mod tests {
 
         assert_eq!(table.lookup(0), 0.0);
         assert!((table.lookup(4095) - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn default_tables_agree_with_byte_conversion() {
+        let decode = LinearizationTable::<256>::default();
+        for (code, &x) in decode.as_slice().iter().enumerate() {
+            assert_eq!(crate::scalar::linear_to_srgb_u8(x), code as u8);
+        }
+
+        // Including both endpoints makes each input exactly representable.
+        let encode = EncodingTable::<4097>::default();
+        for (i, &y) in encode.as_slice().iter().enumerate() {
+            let expected = (f64::from(y) * 255.0 + 0.5) as u8;
+            assert_eq!(
+                crate::scalar::linear_to_srgb_u8(i as f32 / 4096.0),
+                expected
+            );
+        }
     }
 
     #[test]

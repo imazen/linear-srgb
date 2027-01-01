@@ -984,22 +984,7 @@ pub mod target_features {
         /// inside that matching context. WASM validates SIMD at module load.
         pub fn linear_to_srgb_u8_v3(values: [f32; 8]) -> [u8; 8] {
             let t = <X64V3Token>::from_context();
-            {
-                const TRUNC: u32 = magetypes::numerics::IntConvert::new()
-                    .trunc()
-                    .in_range()
-                    .bits();
-                let v = magetypes::simd::f32x8::from_array_t(t, values);
-                let one = magetypes::simd::f32x8::splat_t(t, 1.0);
-                let clamped = v.clamp_zero_one(one);
-                let scaled = clamped * magetypes::simd::f32x8::splat_t(t, 4095.0)
-                    + magetypes::simd::f32x8::splat_t(t, 0.5);
-                let idx = (scaled.to_i32_with::<TRUNC>()
-                    & magetypes::simd::i32x8::splat_t(t, 0xFFF))
-                    .to_array();
-                let lut = crate::const_luts::linear_to_srgb_u8();
-                idx.map(|i| lut[i as u32 as usize])
-            }
+            { crate::simd::encode_u8_block(t, gen_f32x8::from_array_t(t, values)) }
         }
         #[target_feature(
             enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"

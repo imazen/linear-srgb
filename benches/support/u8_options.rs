@@ -1,4 +1,4 @@
-//! Experimental encoders; no library API or default changes.
+//! Compare the packed encoder with the previous uniform grid and alternatives.
 use archmage::prelude::*;
 use linear_srgb::default as d;
 
@@ -20,6 +20,7 @@ pub fn reference(v: f32) -> u8 {
     (y * 255.0 + 0.5) as u8
 }
 pub struct Options {
+    pub uniform: Box<[u8]>,
     pub wide: Box<[u8]>,
     pub thresholds: [f32; 255],
     pub lower: Box<[u8]>,
@@ -46,6 +47,7 @@ impl Options {
             }
         });
         Self {
+            uniform: (0..4096).map(|i| reference(i as f32 / 4095.0)).collect(),
             wide,
             thresholds,
             lower,
@@ -53,12 +55,16 @@ impl Options {
         }
     }
     #[inline]
+    pub fn uniform(&self, x: f32) -> u8 {
+        self.uniform[(x.clamp(0.0, 1.0) * 4095.0 + 0.5) as usize & 4095]
+    }
+    #[inline]
     pub fn wide(&self, x: f32) -> u8 {
         self.wide[(x.clamp(0.0, 1.0) * 65535.0 + 0.5) as usize]
     }
     #[inline]
     pub fn corrected(&self, x: f32) -> u8 {
-        let q = d::linear_to_srgb_u8(x) as usize;
+        let q = self.uniform(x) as usize;
         if q < 255 && x >= self.thresholds[q] {
             (q + 1) as u8
         } else if q > 0 && x < self.thresholds[q - 1] {
