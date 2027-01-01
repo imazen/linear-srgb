@@ -1373,7 +1373,7 @@ fn encode_short<T: magetypes::simd::backends::F32x4Convert>(
 // the premultiplication flag into each SIMD dispatch target.
 #[cfg_attr(target_arch = "wasm32", inline(never))]
 #[cfg_attr(not(target_arch = "wasm32"), inline(always))]
-fn encode_rgba<V: SimdF32<N>, const N: usize, const M: usize>(
+fn encode_rgba<V: SimdF32<N>, const N: usize, const M: usize, const PAD_SHORT: bool>(
     premul: bool,
     token: V::Token,
     input: &[f32],
@@ -1394,7 +1394,7 @@ fn encode_rgba<V: SimdF32<N>, const N: usize, const M: usize>(
     let mut short_in = [0.0; M];
     let mut short_out = [0; M];
     let (src, dst): (&[f32], &mut [u8]) = if n < M {
-        if !cfg!(target_arch = "wasm32") {
+        if !PAD_SHORT {
             return encode_short(premul, token, input, output);
         }
         short_in[..n].copy_from_slice(&input[..n]);
@@ -1454,26 +1454,32 @@ impl<const PREMUL: bool> SliceConvertOp<f32, u8> for EncodeRgba<PREMUL> {
         if input.len() < 64 {
             return run_convert_v3(t.v3(), self, input, output);
         }
-        encode_rgba::<f32x16<_>, 16, 64>(PREMUL, t, input, output, alpha16_t);
+        encode_rgba::<f32x16<_>, 16, 64, false>(PREMUL, t, input, output, alpha16_t);
     }
     #[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
     #[inline(always)]
     fn run_v3(self, t: X64V3Token, input: &[f32], output: &mut [u8]) {
-        encode_rgba::<f32x8<_>, 8, 32>(PREMUL, t, input, output, alpha8_t);
+        encode_rgba::<f32x8<_>, 8, 32, false>(PREMUL, t, input, output, alpha8_t);
     }
     #[cfg(target_arch = "aarch64")]
     #[inline(always)]
     fn run_neon(self, t: NeonToken, input: &[f32], output: &mut [u8]) {
-        encode_rgba::<f32x4<_>, 4, 16>(PREMUL, t, input, output, alpha4);
+        encode_rgba::<f32x4<_>, 4, 16, false>(PREMUL, t, input, output, alpha4);
     }
     #[cfg(target_arch = "wasm32")]
     #[inline(always)]
     fn run_wasm128(self, t: Wasm128Token, input: &[f32], output: &mut [u8]) {
-        encode_rgba::<f32x4<_>, 4, 16>(PREMUL, t, input, output, alpha4);
+        encode_rgba::<f32x4<_>, 4, 16, true>(PREMUL, t, input, output, alpha4);
     }
     #[inline(always)]
     fn run_scalar(self, input: &[f32], output: &mut [u8]) {
-        encode_rgba::<f32x4<_>, 4, 16>(PREMUL, ScalarToken, input, output, alpha4);
+        encode_rgba::<f32x4<_>, 4, 16, { cfg!(target_arch = "wasm32") }>(
+            PREMUL,
+            ScalarToken,
+            input,
+            output,
+            alpha4,
+        );
     }
 }
 
@@ -1963,6 +1969,42 @@ mod tests {
 
     #[cfg(not(feature = "std"))]
     use alloc::{vec, vec::Vec};
+
+    #[test]
+    fn padded_and_direct_short_rgba_match() {
+        let input = [
+            0.0,
+            0.5,
+            1.0,
+            0.5,
+            0.1,
+            0.2,
+            0.3,
+            0.0,
+            f32::NAN,
+            0.0002,
+            0.5,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+        ];
+        for n in 0..=input.len() {
+            for premul in [false, true] {
+                let mut direct = [0xa5; 16];
+                let mut padded = direct;
+                encode_short(premul, ScalarToken, &input[..n], &mut direct[..n]);
+                encode_rgba::<f32x4<_>, 4, 16, true>(
+                    premul,
+                    ScalarToken,
+                    &input[..n],
+                    &mut padded[..n],
+                    alpha4,
+                );
+                assert_eq!(padded, direct, "len={n} premul={premul}");
+            }
+        }
+    }
 
     #[test]
     fn test_srgb_u8_to_linear_x8() {

@@ -1022,7 +1022,7 @@ pub(crate) mod simd {
         }
     }
     #[inline(always)]
-    fn encode_rgba<V: SimdF32<N>, const N: usize, const M: usize>(
+    fn encode_rgba<V: SimdF32<N>, const N: usize, const M: usize, const PAD_SHORT: bool>(
         premul: bool,
         token: V::Token,
         input: &[f32],
@@ -1044,7 +1044,7 @@ pub(crate) mod simd {
         let mut short_in = [0.0; M];
         let mut short_out = [0; M];
         let (src, dst): (&[f32], &mut [u8]) = if n < M {
-            if !false {
+            if !PAD_SHORT {
                 return encode_short(premul, token, input, output);
             }
             short_in[..n].copy_from_slice(&input[..n]);
@@ -1093,11 +1093,16 @@ pub(crate) mod simd {
     impl<const PREMUL: bool> SliceConvertOp<f32, u8> for EncodeRgba<PREMUL> {
         #[inline(always)]
         fn run_neon(self, t: NeonToken, input: &[f32], output: &mut [u8]) {
-            encode_rgba::<f32x4<_>, 4, 16>(PREMUL, t, input, output, alpha4);
+            encode_rgba::<f32x4<_>, 4, 16, false>(PREMUL, t, input, output, alpha4);
         }
         #[inline(always)]
         fn run_scalar(self, input: &[f32], output: &mut [u8]) {
-            encode_rgba::<f32x4<_>, 4, 16>(PREMUL, ScalarToken, input, output, alpha4);
+            encode_rgba::<
+                f32x4<_>,
+                4,
+                16,
+                { false },
+            >(PREMUL, ScalarToken, input, output, alpha4);
         }
     }
     /// Convert linear RGBA f32 to sRGB RGBA u8, preserving alpha.
