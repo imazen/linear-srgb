@@ -88,107 +88,110 @@ stub_gamma_to_linear_slice:
 	.cfi_restore_state
 	.cfi_remember_state
 	cbz x9, .LBB23_13
-	fcmp s0, s1
-	mov w10, #8388607
-	movi d24, #0000000000000000
-	fmov s25, #1.00000000
-	mvni v28.4s, #127, msl #16
-	fmov v2.4s, #1.00000000
-	movi v3.4s, #127, msl #16
-	fmov v5.4s, #-1.00000000
-	fcsel s23, s1, s0, gt
-	movi v1.4s, #128, lsl #16
-	fneg v28.4s, v28.4s
-	fmov w11, s23
-	sub w11, w11, #1
-	cmp w11, w10
 	mov w10, #64269
-	mov w11, #64269
+	fmov s3, #4.00000000
+	mov w11, #8388607
 	movk w10, #74, lsl #16
-	movk w11, #16330, lsl #16
-	fcsel s23, s24, s23, lo
-	dup v4.4s, w10
+	fmov s21, w11
+	movi d30, #0000000000000000
+	dup v1.4s, w10
+	mov w10, #64269
+	mvni v27.4s, #127, msl #16
+	movk w10, #16330, lsl #16
+	fcmp s0, s3
+	movi v6.4s, #128, lsl #16
+	dup v2.4s, w10
 	mov w10, #1267
-	dup v6.4s, w11
+	movi v16.4s, #127, msl #16
 	movk w10, #16181, lsl #16
-	mov w11, #27455
-	fcsel s29, s25, s24, lo
-	dup v7.4s, w10
+	fmov v17.4s, #-1.00000000
+	movi v18.4s, #67, lsl #24
+	dup v4.4s, w10
+	mov w10, #27455
+	fcsel s29, s3, s0, gt
+	movk w10, #16094, lsl #16
+	fmov v3.4s, #1.00000000
+	fneg v27.4s, v27.4s
+	dup v5.4s, w10
 	mov w10, #46233
-	movk w11, #16094, lsl #16
 	movk w10, #16147, lsl #16
-	dup v16.4s, w11
-	mov w11, #14483
-	dup v17.4s, w10
-	mov w10, #43579
-	movk w11, #16246, lsl #16
-	movk w10, #16440, lsl #16
-	dup v18.4s, w11
-	mov w11, #-1023672320
+	dup v7.4s, w10
+	fmov w10, s29
+	sub w10, w10, #1
+	fmov s20, w10
+	cmp w10, w11
+	mov w10, #14483
+	mov w11, #43579
+	movk w10, #16246, lsl #16
+	fcsel s29, s30, s29, lo
+	movk w11, #16440, lsl #16
 	dup v19.4s, w10
-	mov w10, #1123942400
+	mov w10, #-1023672320
+	cmhi v24.4s, v21.4s, v20.4s
 	dup v20.4s, w11
-	mov w11, #63802
+	mov w11, #1123942400
 	dup v21.4s, w10
-	mov w10, #50297
-	movk w11, #14625, lsl #16
-	movk w10, #15022, lsl #16
-	movi v25.4s, #67, lsl #24
+	mov w10, #63802
 	dup v22.4s, w11
-	dup v24.4s, w10
+	mov w11, #50297
+	movk w10, #14625, lsl #16
+	movk w11, #15022, lsl #16
+	dup v23.4s, w10
+	and v28.16b, v24.16b, v3.16b
 	mov w10, #38156
+	dup v24.4s, w11
 	mov w11, #22716
 	movk w10, #15389, lsl #16
-	dup v29.4s, v29.s[0]
 	movk w11, #15715, lsl #16
-	dup v26.4s, w10
+	dup v25.4s, w10
 	mov w10, #65005
-	dup v27.4s, w11
+	dup v26.4s, w11
 	mov w11, #29208
 	movk w10, #15989, lsl #16
+	dup v28.4s, v28.s[0]
 	movk w11, #16177, lsl #16
 	dup v30.4s, w10
 	dup v31.4s, w11
 .LBB23_12:
 	ldr q8, [x0]
-	mov v13.16b, v17.16b
-	mov v15.16b, v18.16b
+	mov v13.16b, v7.16b
+	mov v15.16b, v19.16b
 	mvni v14.4s, #126
 	subs x9, x9, #16
-	fcmge v9.4s, v8.4s, v1.4s
+	fcmge v9.4s, v8.4s, v6.4s
 	and v9.16b, v9.16b, v8.16b
-	fminnm v9.4s, v9.4s, v2.4s
+	fminnm v9.4s, v9.4s, v3.4s
 	cmeq v10.4s, v9.4s, #0
-	add v9.4s, v9.4s, v4.4s
-	bit v9.16b, v6.16b, v10.16b
-	and v11.16b, v9.16b, v3.16b
+	add v9.4s, v9.4s, v1.4s
+	bit v9.16b, v2.16b, v10.16b
+	and v11.16b, v9.16b, v16.16b
 	ssra v14.4s, v9.4s, #23
-	mov v9.16b, v19.16b
-	add v11.4s, v11.4s, v7.4s
-	fadd v12.4s, v11.4s, v5.4s
-	fadd v11.4s, v11.4s, v2.4s
+	mov v9.16b, v20.16b
+	add v11.4s, v11.4s, v4.4s
+	fadd v12.4s, v11.4s, v17.4s
+	fadd v11.4s, v11.4s, v3.4s
 	fdiv v11.4s, v12.4s, v11.4s
 	fmul v12.4s, v11.4s, v11.4s
-	fmla v13.4s, v16.4s, v12.4s
+	fmla v13.4s, v5.4s, v12.4s
 	fmla v15.4s, v12.4s, v13.4s
 	mov v13.16b, v24.16b
 	fmla v9.4s, v12.4s, v15.4s
 	scvtf v12.4s, v14.4s
-	mov v14.16b, v26.16b
+	mov v14.16b, v25.16b
 	fmla v12.4s, v11.4s, v9.4s
-	fmul v9.4s, v12.4s, v23.s[0]
-	fmaxnm v11.4s, v9.4s, v20.4s
-	fcmge v15.4s, v9.4s, v25.4s
-	fcmgt v9.4s, v20.4s, v9.4s
-	fminnm v11.4s, v11.4s, v25.4s
+	fmul v9.4s, v12.4s, v29.s[0]
+	fmaxnm v11.4s, v9.4s, v21.4s
+	fcmge v15.4s, v9.4s, v18.4s
+	fcmgt v9.4s, v21.4s, v9.4s
+	fminnm v11.4s, v11.4s, v18.4s
 	frintn v12.4s, v11.4s
-	fminnm v12.4s, v12.4s, v21.4s
+	fminnm v12.4s, v12.4s, v22.4s
 	fsub v11.4s, v11.4s, v12.4s
 	fcvtns v12.4s, v12.4s
-	fmla v13.4s, v22.4s, v11.4s
+	fmla v13.4s, v23.4s, v11.4s
 	shl v12.4s, v12.4s, #23
 	fmla v14.4s, v11.4s, v13.4s
-	mov v13.16b, v27.16b
+	mov v13.16b, v26.16b
 	fmla v13.4s, v11.4s, v14.4s
 	mov v14.16b, v30.16b
 	fmla v14.4s, v11.4s, v13.4s
@@ -196,14 +199,14 @@ stub_gamma_to_linear_slice:
 	fmla v13.4s, v11.4s, v14.4s
 	fmov v14.4s, #1.00000000
 	fmla v14.4s, v11.4s, v13.4s
-	add v11.4s, v12.4s, v2.4s
+	add v11.4s, v12.4s, v3.4s
 	mvn v12.16b, v15.16b
 	bic v9.16b, v12.16b, v9.16b
 	fmul v11.4s, v14.4s, v11.4s
 	and v9.16b, v9.16b, v11.16b
-	and v11.16b, v15.16b, v28.16b
+	and v11.16b, v15.16b, v27.16b
 	orr v9.16b, v9.16b, v11.16b
-	bit v9.16b, v29.16b, v10.16b
+	bit v9.16b, v28.16b, v10.16b
 	fcmeq v10.4s, v8.4s, v8.4s
 	bit v8.16b, v9.16b, v10.16b
 	str q8, [x0], #16
