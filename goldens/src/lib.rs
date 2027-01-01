@@ -450,6 +450,81 @@ pub fn compare(name: &str, expected: &str, actual: &str) -> Vec<String> {
 mod tests {
     use super::*;
 
+    // Verify the frozen byte hashes independently of the library, using the
+    // forward curve instead of the generator's inverse thresholds.
+    #[test]
+    fn u8_reference() {
+        fn reference(x: f32) -> u8 {
+            let x = f64::from(x).clamp(0.0, 1.0);
+            let a = 0.055_010_718_947_586_6;
+            let y = if x <= 0.003_041_282_560_127_521 {
+                12.92 * x
+            } else {
+                (1.0 + a) * x.powf(1.0 / 2.4) - a
+            };
+            (y * 255.0 + 0.5) as u8
+        }
+        let mut text = String::new();
+        scalar(&mut text, "default/linear_to_srgb_u8", |x| {
+            reference(x).into()
+        });
+        encode::<u8>(&mut text, "linear_to_srgb_u8_slice", false, |s, d| {
+            for (&x, y) in s.iter().zip(d) {
+                *y = reference(x);
+            }
+        });
+        for (name, premul) in [
+            ("linear_to_srgb_u8_rgba_slice", false),
+            ("unpremultiply_linear_to_srgb_u8_rgba_slice", true),
+        ] {
+            encode::<u8>(&mut text, name, true, |s, d| {
+                for (src, dst) in s.as_chunks::<4>().0.iter().zip(d.as_chunks_mut::<4>().0) {
+                    let a = src[3];
+                    let scale = if !premul {
+                        1.
+                    } else if a > 1. / 1024. {
+                        1. / a
+                    } else {
+                        0.
+                    };
+                    for c in 0..3 {
+                        dst[c] = reference(src[c] * scale);
+                    }
+                    dst[3] = (f64::from(a).clamp(0., 1.) * 255. + 0.5) as u8;
+                }
+            });
+        }
+
+        for (scalar, integer) in [
+            (
+                include_str!("../fixtures/x86_64/scalar.txt"),
+                include_str!("../fixtures/x86_64/integers.txt"),
+            ),
+            (
+                include_str!("../fixtures/aarch64/scalar.txt"),
+                include_str!("../fixtures/aarch64/integers.txt"),
+            ),
+            (
+                include_str!("../fixtures/wasm32-default/scalar.txt"),
+                include_str!("../fixtures/wasm32-default/integers.txt"),
+            ),
+            (
+                include_str!("../fixtures/wasm32-precise/scalar.txt"),
+                include_str!("../fixtures/wasm32-precise/integers.txt"),
+            ),
+        ] {
+            for row in text.lines() {
+                assert!(
+                    scalar
+                        .lines()
+                        .chain(integer.lines())
+                        .any(|line| line == row),
+                    "incorrect fixture row {row}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn one_bit_change_identifies_the_partial_chunk() {
         let mut words = vec![0u32; CHUNK + 1];

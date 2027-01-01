@@ -66,20 +66,7 @@ tf_entry!(x8, v3, X64V3Token; fn srgb_u8_to_linear_slice_v3(input: &[u8], output
 });
 
 tf_entry!(x8, v3, X64V3Token; fn linear_to_srgb_u8_v3(values: [f32; 8]) -> [u8; 8] => |t| {
-    const TRUNC: u32 = magetypes::numerics::IntConvert::new()
-        .trunc()
-        .in_range()
-        .bits();
-    let v = magetypes::simd::f32x8::from_array_t(t, values);
-    let one = magetypes::simd::f32x8::splat_t(t, 1.0);
-    let clamped = v.clamp_zero_one(one);
-    let scaled = clamped * magetypes::simd::f32x8::splat_t(t, 4095.0)
-        + magetypes::simd::f32x8::splat_t(t, 0.5);
-    let idx = (scaled.to_i32_with::<TRUNC>()
-        & magetypes::simd::i32x8::splat_t(t, 0xFFF))
-        .to_array();
-    let lut = crate::const_luts::linear_to_srgb_u8();
-    idx.map(|i| lut[i as u32 as usize])
+    crate::simd::encode_u8_block(t, gen_f32x8::from_array_t(t, values))
 });
 
 tf_entry!(x8, v3, X64V3Token; fn linear_to_srgb_u8_slice_v3(input: &[f32], output: &mut [u8]) => |_t| {

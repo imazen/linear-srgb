@@ -42,6 +42,19 @@ were removed, and `tokens.txt` was renamed to `target_features.txt` calling
 its frozen 0.6.14 hashes bit-for-bit across `x86_64` (with and without AVX-512),
 Linux `aarch64`, `wasm32-default`, and `wasm32-precise`.
 
+## Continuous sRGB byte rounding
+
+The change from a uniform 12-bit index to exact u8 rounding updates 56
+chunk hashes per profile. Only the scalar, plain slice, straight RGBA and
+unpremultiplying RGBA u8 encoders change. All other rows, including the
+complete decode table, retain the previous hashes.
+
+The expected words were computed independently from the forward f64
+formula on the frozen inputs, using f32 reciprocal then multiply for
+visible premultiplied pixels and linear f64 scaling for alpha. The
+`u8_reference` test checks the fixture rows directly against that formula.
+See [precision](../docs/precision.md) for the exhaustive comparison.
+
 ## Stored data and coverage
 
 Large output arrays are never stored. Each row records a case name, output-word

@@ -363,11 +363,10 @@ pub(crate) mod tf {
             fn from_u16(t: Self::Token, src: &[u16; N]) -> Self;
             fn to_array(self) -> [f32; N];
             fn store(self, dst: &mut [f32; N]);
+            fn deinterleave_4ch(values: [Self; 4]) -> [Self; 4];
             fn broadcast_rgba_alpha(self) -> Self;
             fn with_rgba_alpha(self, original: Self) -> Self;
             fn abs(self) -> Self;
-            fn round_nearest(self) -> Self;
-            fn recip_approx(self) -> Self;
             fn min_val(self, rhs: Self) -> Self;
             fn min_fast(self, rhs: Self) -> Self;
             /// Clamp to `[0.0, 1.0]`, mapping `<= 0.0` and all `NaN` (including sNaN)
@@ -391,8 +390,6 @@ pub(crate) mod tf {
             /// Multiply-add with the crate's rounding policy: fused on native and
             /// `precise-portable`, relaxed on default WASM.
             fn mla(self, a: Self, b: Self) -> Self;
-            fn mul_add_relaxed(self, a: Self, b: Self) -> Self;
-            fn mul_neg_add_relaxed(self, a: Self, b: Self) -> Self;
             /// Hardware square root (consistent across SIMD and scalar tiers).
             fn fast_sqrt(self) -> Self;
         }
@@ -401,7 +398,6 @@ pub(crate) mod tf {
         pub(crate) trait SimdF32Mask<const N: usize>: SimdF32<N> + magemath::SimdMath {
             fn any_true(self) -> bool;
             fn to_u16_trunc(self) -> [u16; N];
-            fn to_i32_trunc_masked_12(self) -> [i32; N];
         }
         impl<T: F32x4Backend> SimdF32<4> for f32x4<T> {
             type Token = T;
@@ -434,6 +430,10 @@ pub(crate) mod tf {
                 f32x4::store(self, dst);
             }
             #[inline(always)]
+            fn deinterleave_4ch(values: [Self; 4]) -> [Self; 4] {
+                f32x4::deinterleave_4ch(values)
+            }
+            #[inline(always)]
             fn broadcast_rgba_alpha(self) -> Self {
                 f32x4::broadcast_rgba_alpha(self)
             }
@@ -444,17 +444,6 @@ pub(crate) mod tf {
             #[inline(always)]
             fn abs(self) -> Self {
                 f32x4::abs(self)
-            }
-            #[inline(always)]
-            fn round_nearest(self) -> Self {
-                f32x4::round(self)
-            }
-            #[inline(always)]
-            fn recip_approx(self) -> Self {
-                const APPROX: u32 = magetypes::numerics::RecipOptions::new()
-                    .approx()
-                    .bits();
-                self.recip_with::<APPROX>()
             }
             #[inline(always)]
             fn min_val(self, rhs: Self) -> Self {
@@ -517,14 +506,6 @@ pub(crate) mod tf {
                 }
             }
             #[inline(always)]
-            fn mul_add_relaxed(self, a: Self, b: Self) -> Self {
-                f32x4::mul_add_relaxed(self, a, b)
-            }
-            #[inline(always)]
-            fn mul_neg_add_relaxed(self, a: Self, b: Self) -> Self {
-                f32x4::mul_neg_add_relaxed(self, a, b)
-            }
-            #[inline(always)]
             fn fast_sqrt(self) -> Self {
                 let t = self.token();
                 if t.as_scalar().is_some() {
@@ -546,15 +527,6 @@ pub(crate) mod tf {
                     .in_range()
                     .bits();
                 self.to_u16_with::<TRUNC>()
-            }
-            #[inline(always)]
-            fn to_i32_trunc_masked_12(self) -> [i32; 4] {
-                const TRUNC: u32 = magetypes::numerics::IntConvert::new()
-                    .trunc()
-                    .in_range()
-                    .bits();
-                let mask = i32x4::splat_t(self.token(), 0xFFF);
-                (self.to_i32_with::<TRUNC>() & mask).to_array()
             }
         }
         impl<T: F32x8Backend> SimdF32<8> for f32x8<T> {
@@ -588,6 +560,10 @@ pub(crate) mod tf {
                 f32x8::store(self, dst);
             }
             #[inline(always)]
+            fn deinterleave_4ch(values: [Self; 4]) -> [Self; 4] {
+                f32x8::deinterleave_4ch(values)
+            }
+            #[inline(always)]
             fn broadcast_rgba_alpha(self) -> Self {
                 f32x8::broadcast_rgba_alpha(self)
             }
@@ -598,17 +574,6 @@ pub(crate) mod tf {
             #[inline(always)]
             fn abs(self) -> Self {
                 f32x8::abs(self)
-            }
-            #[inline(always)]
-            fn round_nearest(self) -> Self {
-                f32x8::round(self)
-            }
-            #[inline(always)]
-            fn recip_approx(self) -> Self {
-                const APPROX: u32 = magetypes::numerics::RecipOptions::new()
-                    .approx()
-                    .bits();
-                self.recip_with::<APPROX>()
             }
             #[inline(always)]
             fn min_val(self, rhs: Self) -> Self {
@@ -671,14 +636,6 @@ pub(crate) mod tf {
                 }
             }
             #[inline(always)]
-            fn mul_add_relaxed(self, a: Self, b: Self) -> Self {
-                f32x8::mul_add_relaxed(self, a, b)
-            }
-            #[inline(always)]
-            fn mul_neg_add_relaxed(self, a: Self, b: Self) -> Self {
-                f32x8::mul_neg_add_relaxed(self, a, b)
-            }
-            #[inline(always)]
             fn fast_sqrt(self) -> Self {
                 let t = self.token();
                 if t.as_scalar().is_some() {
@@ -700,15 +657,6 @@ pub(crate) mod tf {
                     .in_range()
                     .bits();
                 self.to_u16_with::<TRUNC>()
-            }
-            #[inline(always)]
-            fn to_i32_trunc_masked_12(self) -> [i32; 8] {
-                const TRUNC: u32 = magetypes::numerics::IntConvert::new()
-                    .trunc()
-                    .in_range()
-                    .bits();
-                let mask = i32x8::splat_t(self.token(), 0xFFF);
-                (self.to_i32_with::<TRUNC>() & mask).to_array()
             }
         }
         impl<T: F32x16Backend> SimdF32<16> for f32x16<T> {
@@ -742,6 +690,10 @@ pub(crate) mod tf {
                 f32x16::store(self, dst);
             }
             #[inline(always)]
+            fn deinterleave_4ch(values: [Self; 4]) -> [Self; 4] {
+                f32x16::deinterleave_4ch(values)
+            }
+            #[inline(always)]
             fn broadcast_rgba_alpha(self) -> Self {
                 f32x16::broadcast_rgba_alpha(self)
             }
@@ -752,17 +704,6 @@ pub(crate) mod tf {
             #[inline(always)]
             fn abs(self) -> Self {
                 f32x16::abs(self)
-            }
-            #[inline(always)]
-            fn round_nearest(self) -> Self {
-                f32x16::round(self)
-            }
-            #[inline(always)]
-            fn recip_approx(self) -> Self {
-                const APPROX: u32 = magetypes::numerics::RecipOptions::new()
-                    .approx()
-                    .bits();
-                self.recip_with::<APPROX>()
             }
             #[inline(always)]
             fn min_val(self, rhs: Self) -> Self {
@@ -825,14 +766,6 @@ pub(crate) mod tf {
                 }
             }
             #[inline(always)]
-            fn mul_add_relaxed(self, a: Self, b: Self) -> Self {
-                f32x16::mul_add_relaxed(self, a, b)
-            }
-            #[inline(always)]
-            fn mul_neg_add_relaxed(self, a: Self, b: Self) -> Self {
-                f32x16::mul_neg_add_relaxed(self, a, b)
-            }
-            #[inline(always)]
             fn fast_sqrt(self) -> Self {
                 let t = self.token();
                 if t.as_scalar().is_some() {
@@ -854,15 +787,6 @@ pub(crate) mod tf {
                     .in_range()
                     .bits();
                 self.to_u16_with::<TRUNC>()
-            }
-            #[inline(always)]
-            fn to_i32_trunc_masked_12(self) -> [i32; 16] {
-                const TRUNC: u32 = magetypes::numerics::IntConvert::new()
-                    .trunc()
-                    .in_range()
-                    .bits();
-                let mask = i32x16::splat_t(self.token(), 0xFFF);
-                (self.to_i32_with::<TRUNC>() & mask).to_array()
             }
         }
         /// Evaluate a polynomial using Horner's method on any width `SimdF32<N>`.

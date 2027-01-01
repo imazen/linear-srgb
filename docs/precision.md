@@ -1,13 +1,34 @@
-# Precision review, November 2026
+# Precision review
 
 For the scalar and SIMD math dependencies, see the
 [transcendental inventory](transcendentals.md).
 
-The default u8 encoder remains approximate. The u16 polynomial is also not a
-correctly rounded encoder for arbitrary f32 input. Exact integer round trips
-do not establish either property.
+## Continuous sRGB to u8
 
-## Reference checks
+The default scalar and slice encoders round to the nearest byte on the
+continuous sRGB curve. The RGBA functions use the same rule for RGB.
+Unpremultiplication first multiplies by the f32 reciprocal of alpha above
+the visibility threshold. Alpha is scaled linearly in f64.
+
+The 4 KiB table stores 1,024 little-endian words. The top bits of
+`x + 1/128` select narrower cells near black. Each cell contains at most
+one rounding transition. Adding the biased low bits of the original input
+to its table word carries into the high byte exactly at that transition.
+Using the original input preserves distinctions lost in the addition.
+The generator checks cell boundaries, residual wrap and all 255 cuts.
+Run `cargo run --release --example generate_all_luts` to verify both tables.
+Only `--write` replaces them. Compilation decodes the bytes to native words
+and requires no transcendental evaluation or runtime initialization.
+
+Run `cargo run --release --example u8_encode_accuracy -- --exhaustive`
+to compare all 1,065,353,217 nonnegative f32 inputs through one against the
+forward f64 formula. The packed encoder has zero differences. The previous
+12-bit grid differed by one code at 13,317,766 inputs. Existing output
+hashes containing u8 RGB can therefore change. The curve and u16 paths
+are unchanged. The u16 polynomial can still miss the nearest code for
+arbitrary f32 input.
+
+## November 2026 reference checks
 
 Measured against f64 formula evaluations with the crate's continuous sRGB
 constants on x86-64 and ARM Neoverse-N1. The grid has 4,194,304 uniform linear
@@ -16,7 +37,7 @@ See the [encode experiments](../benchmarks/u8_encode_2026-11-05.md).
 
 | Function / family | Result | Precision choice |
 |---|---|---|
-| `linear_to_srgb_u8`, slice and RGBA RGB | 64,806 / 4,194,304 uniform and 84,213 / 1,048,576 dark inputs differ by one code | 12-bit index into a 4 KiB table |
+| Previous `linear_to_srgb_u8`, slice and RGBA RGB | 64,806 / 4,194,304 uniform and 84,213 / 1,048,576 dark inputs differ by one code | 12-bit index into a 4 KiB table |
 | `linear_to_srgb_u16_slice` | 44,579 / 5,242,880 differ by one code | f32 rational polynomial and quantization |
 | `srgb_u8_to_linear` | 0 / 256 differ from f64 rounded to f32 | 256-entry f32 table |
 | `srgb_u16_to_linear` | 59,538 / 65,536 differ, maximum 9 ULP | Reciprocal normalization and polynomial table generation |
@@ -103,11 +124,8 @@ exclude command-line feature selection, private builds or unindexed branches.
 
 ## Recommendation
 
-Use an accurately rounded integer encoder as the future default, with
-explicitly named fast alternatives. The table-plus-threshold prototype
-matches the f64 oracle at all 1,065,353,217 nonnegative f32 values through
-one, on both measured architectures. A wider uniform table alone does not
-solve correct rounding. This review does not change the encode default.
+A wider uniform table alone still leaves rounding errors. The packed u8
+table above supersedes the earlier table-plus-threshold prototype.
 
 Keep the curve for this patch; evaluate textbook sRGB as the next default
 with an explicit continuous compatibility policy. Leave matrices, luma,

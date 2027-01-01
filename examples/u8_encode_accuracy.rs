@@ -23,6 +23,7 @@ fn main() {
                 .join(",")
         };
         for strategy in [
+            "packed",
             "lut12",
             "lut16",
             "corrected",
@@ -30,11 +31,12 @@ fn main() {
             "polynomial",
         ] {
             let body=match strategy {
-                "lut12" => "linear_srgb::default::linear_to_srgb_u8_slice(input,output);".into(),
+                "packed" => "linear_srgb::default::linear_to_srgb_u8_slice(input,output);".into(),
+                "lut12" => format!("static U:[u8;4096]=[{}];for (&x,y) in input.iter().zip(output) {{*y=U[(x.clamp(0.0,1.0)*4095.0+0.5) as usize & 4095];}}",table(&o.uniform)),
                 "lut16" => format!("static TABLE:[u8;65536]=[{}];for (&x,y) in input.iter().zip(output) {{*y=TABLE[(x.clamp(0.0,1.0)*65535.0+0.5) as usize];}}",table(&o.wide)),
                 "polynomial" => "for (&x,y) in input.iter().zip(output) {*y=(f64::from(linear_srgb::default::linear_to_srgb(x))*255.0+0.5) as u8;}".into(),
-                "corrected" => format!("static T:[f32;255]=[{}];for (&x,y) in input.iter().zip(output) {{let q=linear_srgb::default::linear_to_srgb_u8(x) as usize;*y=if q<255 && x>=T[q] {{(q+1) as u8}} else if q>0 && x<T[q-1] {{(q-1) as u8}} else {{q as u8}};}}",thresholds(&o.thresholds)),
-                _ => format!("static LOWER:[u8;4096]=[{}];static UPPER:[f32;256]=[{}];let o=crate::options::Options{{wide:Vec::new().into_boxed_slice(),thresholds:[0.0;255],lower:LOWER.to_vec().into_boxed_slice(),upper:UPPER}};crate::options::floor_corrected_slice(input,output,&o);",table(&o.lower),thresholds(&o.upper)),
+                "corrected" => format!("static U:[u8;4096]=[{}];static T:[f32;255]=[{}];for (&x,y) in input.iter().zip(output) {{let q=U[(x.clamp(0.0,1.0)*4095.0+0.5) as usize & 4095] as usize;*y=if q<255 && x>=T[q] {{(q+1) as u8}} else if q>0 && x<T[q-1] {{(q-1) as u8}} else {{q as u8}};}}",table(&o.uniform),thresholds(&o.thresholds)),
+                _ => format!("static LOWER:[u8;4096]=[{}];static UPPER:[f32;256]=[{}];let o=crate::options::Options{{uniform:Box::default(),wide:Vec::new().into_boxed_slice(),thresholds:[0.0;255],lower:LOWER.to_vec().into_boxed_slice(),upper:UPPER}};crate::options::floor_corrected_slice(input,output,&o);",table(&o.lower),thresholds(&o.upper)),
             };
             let path = directory.join(format!("{strategy}.rs"));
             assert!(!path.exists(), "Choose a fresh size-output directory");
@@ -46,38 +48,49 @@ fn main() {
         }
         return;
     }
-    let mut bad = [0u64; 5];
-    let mut worst = [0u8; 5];
+    let mut bad = [0u64; 6];
+    let mut worst = [0u8; 6];
     let full = std::env::args().any(|x| x == "--exhaustive");
     let n = if full {
         0x3f800001u32
     } else {
         (1 << 22) + (1 << 20)
     };
-    for i in 0..n {
-        let x = if full {
-            f32::from_bits(i)
-        } else if i < (1 << 22) {
-            i as f32 / ((1 << 22) - 1) as f32
-        } else {
-            10f64.powf(-6.0 + 6.0 * (i - (1 << 22)) as f64 / (1 << 20) as f64) as f32
-        };
-        let want = options::reference(x);
-        let got = [
-            d::linear_to_srgb_u8(x),
-            o.wide(x),
-            o.corrected(x),
-            o.polynomial(x),
-            o.floor_corrected(x),
-        ];
-        for k in 0..5 {
-            let diff = got[k].abs_diff(want);
-            bad[k] += u64::from(diff != 0);
-            worst[k] = worst[k].max(diff);
+    let mut input = [0.0; 4096];
+    let mut output = [0; 4096];
+    for start in (0..n).step_by(input.len()) {
+        let len = input.len().min((n - start) as usize);
+        for (i, x) in (start..).zip(&mut input[..len]) {
+            *x = if full {
+                f32::from_bits(i)
+            } else if i < (1 << 22) {
+                i as f32 / ((1 << 22) - 1) as f32
+            } else {
+                10f64.powf(-6.0 + 6.0 * (i - (1 << 22)) as f64 / (1 << 20) as f64) as f32
+            };
+        }
+        d::linear_to_srgb_u8_slice(&input[..len], &mut output[..len]);
+        for (&x, &byte) in input[..len].iter().zip(&output) {
+            assert_eq!(byte, d::linear_to_srgb_u8(x), "slice mismatch at {x:?}");
+            let want = options::reference(x);
+            let got = [
+                d::linear_to_srgb_u8(x),
+                o.uniform(x),
+                o.wide(x),
+                o.corrected(x),
+                o.polynomial(x),
+                o.floor_corrected(x),
+            ];
+            for k in 0..got.len() {
+                let diff = got[k].abs_diff(want);
+                bad[k] += u64::from(diff != 0);
+                worst[k] = worst[k].max(diff);
+            }
         }
     }
     println!("strategy\tinputs\tdiffer\tmax_codes\ttable_bytes");
     for (k, (name, bytes)) in [
+        ("packed", 4096),
         ("lut12", 4096),
         ("lut16", 65536),
         ("corrected", 5116),
@@ -89,6 +102,7 @@ fn main() {
     {
         println!("{name}\t{n}\t{}\t{}\t{bytes}", bad[k], worst[k]);
     }
+    assert_eq!(bad[0], 0, "packed encoder differs from the C0 reference");
     // Check all quantization thresholds against powf independently of the sweep.
     for &seam in &o.thresholds {
         for x in [seam.next_down(), seam, seam.next_up()] {

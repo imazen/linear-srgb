@@ -69,9 +69,31 @@ fn check_x86_v3(_token: archmage::X64V3Token) {
     let u8_got = x8::linear_to_srgb_u8_v3(u8_in);
     for (i, (&got, &inp)) in u8_got.iter().zip(u8_in.iter()).enumerate() {
         let expected = crate::scalar::linear_to_srgb_u8(inp);
-        assert!(
-            (got as i32 - expected as i32).abs() <= 1,
-            "u8 mismatch at {i}: got {got}, expected {expected}"
+        assert_eq!(got, expected, "u8 mismatch at {i}");
+    }
+    for code in 1..=255 {
+        let (mut lo, mut hi) = (0, 1.0f32.to_bits());
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if crate::scalar::linear_to_srgb_u8(f32::from_bits(mid)) < code {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let edge = core::array::from_fn(|i| f32::from_bits(lo - 4 + i as u32));
+        assert_eq!(
+            x8::linear_to_srgb_u8_v3(edge),
+            [
+                code - 1,
+                code - 1,
+                code - 1,
+                code - 1,
+                code,
+                code,
+                code,
+                code
+            ]
         );
     }
 

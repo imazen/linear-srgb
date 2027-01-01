@@ -957,57 +957,41 @@ pub(crate) mod simd {
     }
     #[cold]
     #[inline(never)]
-    fn linear_to_srgb_u8_tail_cold<const N: usize>(in_rem: &[f32], out_rem: &mut [u8]) {
-        const {
-            if !N.is_power_of_two() {
-                ::core::panicking::panic("assertion failed: N.is_power_of_two()")
-            }
-        };
-        let lut = crate::const_luts::linear_to_srgb_u8();
-        let n = in_rem.len().min(out_rem.len()) & (N - 1);
-        for (inp, out) in in_rem[..n].iter().zip(out_rem[..n].iter_mut()) {
-            let clamped = inp.clamp(0.0, 1.0);
-            let idx = (clamped * 4095.0 + 0.5) as usize & 0xFFF;
-            *out = lut[idx];
+    fn linear_to_srgb_u8_tail_cold(in_rem: &[f32], out_rem: &mut [u8]) {
+        for (&x, out) in in_rem.iter().zip(out_rem) {
+            *out = crate::scalar::linear_to_srgb_u8(x);
         }
     }
     #[inline(always)]
-    fn linear_to_srgb_u8_lut_indices<V: SimdF32Mask<N>, const N: usize>(
+    pub(crate) fn encode_u8_block<V: SimdF32<N>, const N: usize>(
         token: V::Token,
         v: V,
-    ) -> [i32; N] {
-        let clamped = v.clamp_zero_one(V::splat(token, 1.0));
-        clamped
-            .mla(V::splat(token, 4095.0), V::splat(token, 0.5))
-            .to_i32_trunc_masked_12()
+    ) -> [u8; N] {
+        let x = v.clamp_zero_one(V::splat(token, 1.0)).to_array();
+        let mut bytes = [0; N];
+        for i in 0..N {
+            bytes[i] = crate::const_luts::encode_unit(x[i]);
+        }
+        bytes
     }
     #[inline(always)]
-    fn linear_to_srgb_u8_chunks<V: SimdF32Mask<N>, const N: usize>(
+    fn linear_to_srgb_u8_chunks<V: SimdF32<N>, const N: usize>(
         token: V::Token,
         input: &[f32],
         output: &mut [u8],
     ) {
-        let lut = crate::const_luts::linear_to_srgb_u8();
         let (in_chunks, in_rem) = input.as_chunks::<N>();
         let (out_chunks, out_rem) = output.as_chunks_mut::<N>();
         for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-            let idx_i = linear_to_srgb_u8_lut_indices::<
-                V,
-                N,
-            >(token, V::from_array(token, *inp));
-            for i in 0..N {
-                out[i] = lut[idx_i[i] as u32 as usize];
-            }
+            *out = encode_u8_block(token, V::load(token, inp));
         }
         if !in_rem.is_empty() {
-            linear_to_srgb_u8_tail_cold::<N>(in_rem, out_rem);
+            linear_to_srgb_u8_tail_cold(in_rem, out_rem);
         }
     }
-    /// Convert linear f32 values to sRGB u8.
+    /// Convert linear f32 values to the nearest continuous sRGB u8 codes.
     ///
-    /// Uses a 4096-entry const LUT with SIMD-computed indices (AVX-512 / AVX2+FMA
-    /// / NEON / WASM SIMD128) so the 4/8/16 scalar LUT loads per chunk can issue
-    /// in parallel rather than serializing through the float-to-int cast.
+    /// Uses the same packed 4 KiB threshold table as the scalar encoder.
     ///
     /// # Panics
     /// Panics if `input.len() != output.len()`.
@@ -1283,169 +1267,171 @@ pub(crate) mod simd {
     }
     #[doc(hidden)]
     #[target_feature(
-        enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
-    )]
-    #[inline]
-    fn __arcane_quantize_alpha_u8_x4_v3(
-        _token: X64V3Token,
-        [lo,
-        hi,
-        ]: [core::arch::x86_64::__m256; 2],
-    ) -> [u8; 4] {
-        use core::arch::x86_64::*;
-        let p = _mm256_shuffle_ps(lo, hi, 0xFF);
-        let t = _mm_shuffle_ps(
-            _mm256_castps256_ps128(p),
-            _mm256_extractf128_ps(p, 1),
-            0x88,
-        );
-        let vf = _mm_permute_ps::<0xD8>(t);
-        let vd = _mm256_cvtps_pd(vf);
-        let zero = _mm256_setzero_pd();
-        let one = _mm256_set1_pd(1.0);
-        let clamped = _mm256_min_pd(_mm256_max_pd(vd, zero), one);
-        let scaled = _mm256_add_pd(
-            _mm256_mul_pd(clamped, _mm256_set1_pd(255.0)),
-            _mm256_set1_pd(0.5),
-        );
-        let vi = _mm256_cvttpd_epi32(scaled);
-        let p16 = _mm_packus_epi32(vi, vi);
-        let p8 = _mm_packus_epi16(p16, p16);
-        (_mm_cvtsi128_si32(p8) as u32).to_le_bytes()
-    }
-    #[inline(always)]
-    fn quantize_alpha_u8_x4_v3(
-        __archmage_token: X64V3Token,
-        __archmage_arg_0: [core::arch::x86_64::__m256; 2],
-    ) -> [u8; 4] {
-        let _: () = <X64V3Token>::__ARCHMAGE_ASSERT_TIER_F38B284B;
-        unsafe { __arcane_quantize_alpha_u8_x4_v3(__archmage_token, __archmage_arg_0) }
-    }
-    #[doc(hidden)]
-    #[target_feature(
         enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe,pclmulqdq,aes,avx512f,avx512bw,avx512cd,avx512dq,avx512vl"
     )]
     #[inline]
-    fn __arcane_quantize_alpha_u8_x4_v4(
-        _token: X64V4Token,
-        v: core::arch::x86_64::__m512,
-    ) -> [u8; 4] {
+    fn __arcane_alpha16_t(t: X64V4Token, v: f32x16<X64V4Token>) -> [u32; 16] {
         use core::arch::x86_64::*;
-        let idx = _mm512_setr_epi32(3, 7, 11, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        let vf = _mm512_castps512_ps128(_mm512_permutexvar_ps(idx, v));
-        let vd = _mm256_cvtps_pd(vf);
-        let zero = _mm256_setzero_pd();
-        let one = _mm256_set1_pd(1.0);
-        let clamped = _mm256_min_pd(_mm256_max_pd(vd, zero), one);
-        let scaled = _mm256_add_pd(
-            _mm256_mul_pd(clamped, _mm256_set1_pd(255.0)),
-            _mm256_set1_pd(0.5),
-        );
-        let vi = _mm256_cvttpd_epi32(scaled);
-        let p16 = _mm_packus_epi32(vi, vi);
-        let p8 = _mm_packus_epi16(p16, p16);
-        (_mm_cvtsi128_si32(p8) as u32).to_le_bytes()
+        let v = v.into_repr();
+        let lo = _mm512_cvtps_pd(_mm512_castps512_ps256(v));
+        let hi = _mm512_cvtps_pd(_mm512_extractf32x8_ps::<1>(v));
+        let scale = _mm512_set1_pd(255.0);
+        let bias = _mm512_set1_pd(0.5);
+        let lo = _mm512_cvttpd_epi32(_mm512_fmadd_pd(lo, scale, bias));
+        let hi = _mm512_cvttpd_epi32(_mm512_fmadd_pd(hi, scale, bias));
+        let codes = _mm512_inserti64x4::<1>(_mm512_castsi256_si512(lo), hi);
+        magetypes::simd::generic::u32x16::from_repr_t(t, codes).to_array()
     }
     #[inline(always)]
-    fn quantize_alpha_u8_x4_v4(
-        __archmage_token: X64V4Token,
-        v: core::arch::x86_64::__m512,
-    ) -> [u8; 4] {
+    fn alpha16_t(t: X64V4Token, v: f32x16<X64V4Token>) -> [u32; 16] {
         let _: () = <X64V4Token>::__ARCHMAGE_ASSERT_TIER_FE1B900C;
-        unsafe { __arcane_quantize_alpha_u8_x4_v4(__archmage_token, v) }
+        unsafe { __arcane_alpha16_t(t, v) }
     }
-    trait QuantizeAlphaRgba16: magetypes::simd::backends::F32x16Backend {
-        fn quantize_alpha_rgba16(
-            self,
-            v: magetypes::simd::generic::f32x16<Self>,
-        ) -> [u8; 4];
-    }
-    impl QuantizeAlphaRgba16 for X64V4Token {
-        #[inline(always)]
-        fn quantize_alpha_rgba16(
-            self,
-            v: magetypes::simd::generic::f32x16<Self>,
-        ) -> [u8; 4] {
-            quantize_alpha_u8_x4_v4(self, v.into_repr())
-        }
-    }
-    impl QuantizeAlphaRgba16 for X64V3Token {
-        #[inline(always)]
-        fn quantize_alpha_rgba16(
-            self,
-            v: magetypes::simd::generic::f32x16<Self>,
-        ) -> [u8; 4] {
-            quantize_alpha_u8_x4_v3(self, v.into_repr())
-        }
-    }
-    #[cold]
-    #[inline(never)]
-    fn linear_to_srgb_u8_rgba_tail_cold(in_rem: &[f32], out_rem: &mut [u8]) {
-        let lut = crate::const_luts::linear_to_srgb_u8();
-        let n = in_rem.len().min(out_rem.len()) & 12;
-        for (inp, out) in in_rem[..n]
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(out_rem[..n].as_chunks_mut::<4>().0.iter_mut())
-        {
-            for i in 0..3 {
-                let clamped = inp[i].clamp(0.0, 1.0);
-                let idx = (clamped * 4095.0 + 0.5) as usize & 0xFFF;
-                out[i] = lut[idx];
-            }
-            out[3] = (f64::from(inp[3]).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
-        }
+    #[doc(hidden)]
+    #[target_feature(
+        enable = "sse,sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,cmpxchg16b,avx,avx2,fma,bmi1,bmi2,f16c,lzcnt,movbe"
+    )]
+    #[inline]
+    fn __arcane_alpha8_t(t: X64V3Token, v: f32x8<X64V3Token>) -> [u32; 8] {
+        use core::arch::x86_64::*;
+        let v = v.into_repr();
+        let lo = _mm256_cvtps_pd(_mm256_castps256_ps128(v));
+        let hi = _mm256_cvtps_pd(_mm256_extractf128_ps::<1>(v));
+        let scale = _mm256_set1_pd(255.0);
+        let bias = _mm256_set1_pd(0.5);
+        let lo = _mm256_cvttpd_epi32(_mm256_fmadd_pd(lo, scale, bias));
+        let hi = _mm256_cvttpd_epi32(_mm256_fmadd_pd(hi, scale, bias));
+        let codes = _mm256_inserti128_si256::<1>(_mm256_castsi128_si256(lo), hi);
+        magetypes::simd::generic::u32x8::from_repr_t(t, codes).to_array()
     }
     #[inline(always)]
-    fn linear_to_srgb_u8_rgba_x4<T: magetypes::simd::backends::F32x4Convert>(
+    fn alpha8_t(t: X64V3Token, v: f32x8<X64V3Token>) -> [u32; 8] {
+        let _: () = <X64V3Token>::__ARCHMAGE_ASSERT_TIER_F38B284B;
+        unsafe { __arcane_alpha8_t(t, v) }
+    }
+    #[inline(always)]
+    fn alpha4<T: magetypes::simd::backends::F32x4Convert>(
+        _: T,
+        v: f32x4<T>,
+    ) -> [u32; 4] {
+        v.to_array().map(|a| (f64::from(a) * 255.0 + 0.5) as u32)
+    }
+    #[inline(always)]
+    fn encode_short<T: magetypes::simd::backends::F32x4Convert>(
+        premul: bool,
         token: T,
         input: &[f32],
         output: &mut [u8],
     ) {
-        let lut = crate::const_luts::linear_to_srgb_u8();
         for (inp, out) in input
             .as_chunks::<4>()
             .0
             .iter()
-            .zip(output.as_chunks_mut::<4>().0.iter_mut())
+            .zip(output.as_chunks_mut::<4>().0)
         {
-            let idx_i = linear_to_srgb_u8_lut_indices::<
-                f32x4<T>,
-                4,
-            >(token, f32x4::from_array_t(token, *inp));
-            out[0] = lut[idx_i[0] as u32 as usize];
-            out[1] = lut[idx_i[1] as u32 as usize];
-            out[2] = lut[idx_i[2] as u32 as usize];
+            let mut v = f32x4::load_t(token, inp);
+            if premul {
+                let alpha = v.broadcast_rgba_alpha();
+                let visible = alpha
+                    .simd_gt(f32x4::splat_t(token, crate::UNPREMUL_ALPHA_THRESHOLD));
+                v *= (f32x4::splat_t(token, 1.0) / alpha) & visible;
+            }
+            let x = v.clamp_zero_one(f32x4::splat_t(token, 1.0)).to_array();
+            for k in 0..3 {
+                out[k] = crate::const_luts::encode_unit(x[k]);
+            }
             out[3] = (f64::from(inp[3]).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
         }
     }
     #[inline(always)]
-    fn linear_to_srgb_u8_rgba_x16<
-        T: magetypes::simd::backends::F32x16Convert + QuantizeAlphaRgba16,
-    >(token: T, input: &[f32], output: &mut [u8]) {
-        let lut = crate::const_luts::linear_to_srgb_u8();
-        let (in_chunks, in_rem) = input.as_chunks::<16>();
-        let (out_chunks, out_rem) = output.as_chunks_mut::<16>();
-        for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-            let v = f32x16::load_t(token, inp);
-            let idx_i = linear_to_srgb_u8_lut_indices::<f32x16<T>, 16>(token, v);
-            let alphas = token.quantize_alpha_rgba16(v);
-            for (px, &alpha) in alphas.iter().enumerate() {
-                let base = px * 4;
-                out[base] = lut[idx_i[base] as u32 as usize];
-                out[base + 1] = lut[idx_i[base + 1] as u32 as usize];
-                out[base + 2] = lut[idx_i[base + 2] as u32 as usize];
-                out[base + 3] = alpha;
+    fn encode_rgba<V: SimdF32<N>, const N: usize, const M: usize>(
+        premul: bool,
+        token: V::Token,
+        input: &[f32],
+        output: &mut [u8],
+        quantize: impl Fn(V::Token, V) -> [u32; N],
+    )
+    where
+        V::Token: magetypes::simd::backends::F32x4Convert,
+    {
+        const {
+            if !(M == 4 * N) {
+                ::core::panicking::panic("assertion failed: M == 4 * N")
             }
         }
-        if in_rem.len() >= 4 {
-            linear_to_srgb_u8_rgba_tail_cold(in_rem, out_rem);
+        let n = input.len() & !3;
+        if n == 0 {
+            return;
+        }
+        let mut short_in = [0.0; M];
+        let mut short_out = [0; M];
+        let (src, dst): (&[f32], &mut [u8]) = if n < M {
+            if !false {
+                return encode_short(premul, token, input, output);
+            }
+            short_in[..n].copy_from_slice(&input[..n]);
+            (&short_in, &mut short_out)
+        } else {
+            (input, &mut *output)
+        };
+        let last = n.saturating_sub(M);
+        let mut i = 0;
+        loop {
+            let inp = src[i..].first_chunk::<M>().unwrap().as_chunks::<N>().0;
+            let out = dst[i..].first_chunk_mut::<M>().unwrap();
+            let [mut r, mut g, mut b, a] = V::deinterleave_4ch([
+                V::load(token, &inp[0]),
+                V::load(token, &inp[1]),
+                V::load(token, &inp[2]),
+                V::load(token, &inp[3]),
+            ]);
+            let one = V::splat(token, 1.0);
+            if premul {
+                let inv = (one / a)
+                    & a.simd_gt(V::splat(token, crate::UNPREMUL_ALPHA_THRESHOLD));
+                r = r * inv;
+                g = g * inv;
+                b = b * inv;
+            }
+            let red = encode_u8_block(token, r);
+            let green = encode_u8_block(token, g);
+            let blue = encode_u8_block(token, b);
+            let alpha = quantize(token, a.clamp_zero_one(one));
+            for j in 0..N {
+                let px = u32::from(red[j]) | (u32::from(green[j]) << 8)
+                    | (u32::from(blue[j]) << 16) | (alpha[j] << 24);
+                out[j * 4..j * 4 + 4].copy_from_slice(&px.to_le_bytes());
+            }
+            if i == last {
+                break;
+            }
+            i = (i + M).min(last);
+        }
+        if n < M {
+            output[..n].copy_from_slice(&short_out[..n]);
+        }
+    }
+    struct EncodeRgba<const PREMUL: bool>;
+    impl<const PREMUL: bool> SliceConvertOp<f32, u8> for EncodeRgba<PREMUL> {
+        #[inline(always)]
+        fn run_v4(self, t: X64V4Token, input: &[f32], output: &mut [u8]) {
+            if input.len() < 64 {
+                return run_convert_v3(t.v3(), self, input, output);
+            }
+            encode_rgba::<f32x16<_>, 16, 64>(PREMUL, t, input, output, alpha16_t);
+        }
+        #[inline(always)]
+        fn run_v3(self, t: X64V3Token, input: &[f32], output: &mut [u8]) {
+            encode_rgba::<f32x8<_>, 8, 32>(PREMUL, t, input, output, alpha8_t);
+        }
+        #[inline(always)]
+        fn run_scalar(self, input: &[f32], output: &mut [u8]) {
+            encode_rgba::<f32x4<_>, 4, 16>(PREMUL, ScalarToken, input, output, alpha4);
         }
     }
     /// Convert linear RGBA f32 to sRGB RGBA u8, preserving alpha.
     ///
-    /// RGB channels are LUT-encoded with SIMD-computed indices; alpha is scaled
+    /// RGB channels round to the nearest continuous sRGB code. Alpha is scaled
     /// linearly by 255 and rounded. Trailing elements that don't form a complete
     /// RGBA pixel are ignored.
     ///
@@ -1479,22 +1465,7 @@ pub(crate) mod simd {
                 }
             }
         };
-        struct Op;
-        impl SliceConvertOp<f32, u8> for Op {
-            #[inline(always)]
-            fn run_v4(self, t: X64V4Token, input: &[f32], output: &mut [u8]) {
-                linear_to_srgb_u8_rgba_x16(t, input, output);
-            }
-            #[inline(always)]
-            fn run_v3(self, t: X64V3Token, input: &[f32], output: &mut [u8]) {
-                linear_to_srgb_u8_rgba_x16(t, input, output);
-            }
-            #[inline(always)]
-            fn run_scalar(self, input: &[f32], output: &mut [u8]) {
-                linear_to_srgb_u8_rgba_x4(ScalarToken, input, output);
-            }
-        }
-        dispatch_convert(Op, input, output);
+        dispatch_convert(EncodeRgba::<false>, input, output);
     }
     /// Convert sRGB RGBA u8 to linear premultiplied RGBA f32.
     ///
@@ -1558,111 +1529,12 @@ pub(crate) mod simd {
             out[3] = a;
         }
     }
-    #[inline(always)]
-    fn unpremultiply_u8_lut_indices<V: SimdF32Mask<N>, const N: usize>(
-        token: V::Token,
-        v: V,
-    ) -> [i32; N] {
-        let zero = V::zero(token);
-        let one = V::splat(token, 1.0);
-        let scale = V::splat(token, 4095.0);
-        let bias = V::splat(token, 0.5);
-        let threshold = V::splat(token, crate::UNPREMUL_ALPHA_THRESHOLD);
-        let huge = V::splat(token, 1.0 / f32::MIN_POSITIVE);
-        let edge_tol = V::splat(token, 1.0 / 128.0);
-        let alpha = v.broadcast_rgba_alpha();
-        let visible = alpha.simd_gt(threshold);
-        let seed = alpha.recip_approx();
-        let residual = alpha.mul_neg_add_relaxed(seed, one);
-        let inv = seed.mul_add_relaxed(residual, seed);
-        let straight = v * (inv & visible);
-        let scaled = (straight & straight.simd_gt(zero)).min_fast(one) * scale + bias;
-        let near_edge = (scaled - scaled.round_nearest())
-            .abs()
-            .simd_le(edge_tol)
-            .with_rgba_alpha(zero);
-        let fallback = near_edge | alpha.simd_ge(huge);
-        let scaled = if fallback.any_true() {
-            let straight_exact = v * ((one / alpha) & visible);
-            (straight_exact & straight_exact.simd_gt(zero)).min_fast(one) * scale + bias
-        } else {
-            scaled
-        };
-        scaled.to_i32_trunc_masked_12()
-    }
-    #[inline(always)]
-    fn unpremultiply_u8_rgba_chunk_x16<
-        T: magetypes::simd::backends::F32x16Convert + QuantizeAlphaRgba16,
-    >(token: T, inp: &[f32; 16], out: &mut [u8; 16]) {
-        let lut = crate::const_luts::linear_to_srgb_u8();
-        let v = f32x16::load_t(token, inp);
-        let indices = unpremultiply_u8_lut_indices::<f32x16<T>, 16>(token, v);
-        let alphas = token.quantize_alpha_rgba16(v);
-        for (px, &alpha) in alphas.iter().enumerate() {
-            let i = 4 * px;
-            out[i] = lut[indices[i] as u32 as usize];
-            out[i + 1] = lut[indices[i + 1] as u32 as usize];
-            out[i + 2] = lut[indices[i + 2] as u32 as usize];
-            out[i + 3] = alpha;
-        }
-    }
-    #[cold]
-    #[inline(never)]
-    fn unpremultiply_u8_rgba_tail_cold<
-        T: magetypes::simd::backends::F32x16Convert + QuantizeAlphaRgba16,
-    >(token: T, in_rem: &[f32], out_rem: &mut [u8]) {
-        let n = in_rem.len().min(out_rem.len()) & 12;
-        if n == 0 {
-            return;
-        }
-        let mut padded_in = [0.0f32; 16];
-        let mut padded_out = [0u8; 16];
-        padded_in[..n].copy_from_slice(&in_rem[..n]);
-        unpremultiply_u8_rgba_chunk_x16(token, &padded_in, &mut padded_out);
-        out_rem[..n].copy_from_slice(&padded_out[..n]);
-    }
-    #[inline(always)]
-    fn unpremultiply_u8_rgba_x16<
-        T: magetypes::simd::backends::F32x16Convert + QuantizeAlphaRgba16,
-    >(token: T, input: &[f32], output: &mut [u8]) {
-        let (in_chunks, in_rem) = input.as_chunks::<16>();
-        let (out_chunks, out_rem) = output.as_chunks_mut::<16>();
-        for (inp, out) in in_chunks.iter().zip(out_chunks.iter_mut()) {
-            unpremultiply_u8_rgba_chunk_x16(token, inp, out);
-        }
-        if in_rem.len() >= 4 {
-            unpremultiply_u8_rgba_tail_cold(token, in_rem, out_rem);
-        }
-    }
-    #[inline(always)]
-    fn unpremultiply_u8_rgba_x4<T: magetypes::simd::backends::F32x4Convert>(
-        token: T,
-        input: &[f32],
-        output: &mut [u8],
-    ) {
-        let lut = crate::const_luts::linear_to_srgb_u8();
-        for (inp, out) in input
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(output.as_chunks_mut::<4>().0.iter_mut())
-        {
-            let v = f32x4::load_t(token, inp);
-            let indices = unpremultiply_u8_lut_indices::<f32x4<T>, 4>(token, v);
-            out[0] = lut[indices[0] as u32 as usize];
-            out[1] = lut[indices[1] as u32 as usize];
-            out[2] = lut[indices[2] as u32 as usize];
-            out[3] = (f64::from(inp[3]).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
-        }
-    }
     /// Convert linear premultiplied RGBA f32 to sRGB straight-alpha RGBA u8.
     ///
-    /// Fused SIMD operation: each RGB channel is divided by alpha
-    /// (unpremultiplied), then encoded to sRGB u8 via LUT. Alpha is passed
-    /// through as `(a * 255 + 0.5) as u8`. When alpha is at or below
-    /// [`UNPREMUL_ALPHA_THRESHOLD`](crate::UNPREMUL_ALPHA_THRESHOLD), RGB
-    /// output bytes are set to zero — this falls out of the math naturally
-    /// (`inv_a = 0 → lut[0] = 0`) with no per-pixel branch on the write side.
+    /// RGB is multiplied by the f32 reciprocal of alpha, then rounded to
+    /// the nearest continuous sRGB code. Alpha is rounded linearly using
+    /// f64 scaling. Alpha at or below
+    /// [`UNPREMUL_ALPHA_THRESHOLD`](crate::UNPREMUL_ALPHA_THRESHOLD) gives black.
     ///
     /// Trailing elements that don't form a complete RGBA pixel are ignored.
     ///
@@ -1699,22 +1571,7 @@ pub(crate) mod simd {
                 }
             }
         };
-        struct Op;
-        impl SliceConvertOp<f32, u8> for Op {
-            #[inline(always)]
-            fn run_v4(self, t: X64V4Token, input: &[f32], output: &mut [u8]) {
-                unpremultiply_u8_rgba_x16(t, input, output);
-            }
-            #[inline(always)]
-            fn run_v3(self, t: X64V3Token, input: &[f32], output: &mut [u8]) {
-                unpremultiply_u8_rgba_x16(t, input, output);
-            }
-            #[inline(always)]
-            fn run_scalar(self, input: &[f32], output: &mut [u8]) {
-                unpremultiply_u8_rgba_x4(ScalarToken, input, output);
-            }
-        }
-        dispatch_convert(Op, input, output);
+        dispatch_convert(EncodeRgba::<true>, input, output);
     }
     /// Convert sRGB RGBA u16 values to linear f32, preserving alpha.
     ///

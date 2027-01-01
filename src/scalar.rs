@@ -290,15 +290,14 @@ pub(crate) fn linear_to_srgb_extended_power<T: magetypes::scalar::F32ScalarBacke
     crate::mlaf::fmla_f32_with_token(token, SRGB_A_PLUS_1_F32, power, -SRGB_A_F32).copysign(linear)
 }
 
-/// Convert linear to 8-bit sRGB using const LUT.
+/// Encode linear light to the nearest 8-bit code on the continuous sRGB curve.
 ///
-/// Uses a 4096-entry lookup table (4KB, fits L1 cache). No transcendental math.
-/// Bitmask indexing (`& 0xFFF`) guarantees bounds safety with zero overhead.
-/// Max error: ±1 u8 level vs exact computation.
+/// A 4 KiB table stores the exact rounding transitions. Values outside
+/// [0, 1] saturate, and NaN maps to black.
 #[inline]
 pub fn linear_to_srgb_u8(linear: f32) -> u8 {
-    let idx = (linear.clamp(0.0, 1.0) * 4095.0 + 0.5) as usize & 0xFFF;
-    crate::const_luts::linear_to_srgb_u8()[idx]
+    let x = if linear > 0.0 { linear.min(1.0) } else { 0.0 };
+    crate::const_luts::encode_unit(x)
 }
 
 // ============================================================================

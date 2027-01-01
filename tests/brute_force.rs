@@ -1440,8 +1440,8 @@ fn binary_blob_linear_table_8_matches_runtime() {
 
 #[test]
 fn binary_blob_linear_to_srgb_u8_matches_runtime() {
-    // Regenerate the u8 LUT from scratch: for each 12-bit index, compute
-    // linear_to_srgb_f64(i/4095) and round to u8.
+    // Preserve every sample of the former 12-bit grid after changing the
+    // table layout. Evaluate the continuous curve independently.
     let runtime_u8: Vec<u8> = (0..4096)
         .map(|i| {
             let linear = i as f64 / 4095.0;
@@ -1454,7 +1454,7 @@ fn binary_blob_linear_to_srgb_u8_matches_runtime() {
         let blob_val = linear_srgb::default::linear_to_srgb_u8(i as f32 / 4095.0);
         assert_eq!(
             blob_val, expected,
-            "LINEAR_TO_SRGB_U8[{i}]: blob={blob_val} runtime={expected}"
+            "12-bit grid index {i}: blob={blob_val} runtime={expected}"
         );
     }
 }
