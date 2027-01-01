@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Numerical fixes
+
+- Linear-to-sRGB byte encoding now rounds directly to the nearest code on
+  the continuous curve. The 4 KiB table preserves transitions near black
+  that the previous 12-bit linear grid missed. RGB bytes can change by one
+  in `linear_to_srgb_u8`, its slice and RGBA variants, the fused
+  unpremultiply encoder and the x8 target-feature entry points. Review
+  downstream byte fixtures when upgrading. Alpha rounding is unchanged.
+
 ## [0.7.1] - 2026-12-09
 
 Version `0.7.1` ships the breaking 0.7 release (`0.7.0` on crates.io was yanked),
